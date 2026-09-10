@@ -193,6 +193,10 @@
   .lesson .dur{ font-family:var(--mono); font-size:12px; color:var(--muted); flex:none; }
   .lesson .icon{ flex:none; width:16px; text-align:center; color:var(--muted); }
   .lesson.has-link .icon{ color:var(--green); }
+  .lesson.playing{ background:rgba(244,196,48,0.1); }
+  .lesson.playing .code{ color:var(--paper); background:var(--gold); border-radius:4px; text-align:center; }
+  .lesson.playing .title{ color:var(--gold); font-weight:600; }
+  .part-head:focus-visible, .lesson.has-link:focus-visible{ outline:2px solid var(--gold); outline-offset:-2px; }
 
   /* ---------- footer ---------- */
   footer{
@@ -219,7 +223,7 @@
     <span class="dot"></span>
     <div>EM TÂM LÀM ADS<small>Khu vực học viên</small></div>
   </div>
-  <div class="badge">✓ Đã mở khoá toàn bộ</div>
+  <div class="badge" id="unlock-badge">✓ Đã mở khoá toàn bộ</div>
 </div>
 
 <div class="scrubber-wrap">
@@ -407,8 +411,18 @@ const DURATIONS = [
 
 const scrubberEl = document.getElementById("scrubber");
 const partsEl = document.getElementById("parts-container");
+const unlockBadge = document.getElementById("unlock-badge");
 
 function pad(n){ return String(n).padStart(2,"0"); }
+
+/* cập nhật huy hiệu mở khoá theo đúng số bài đã có link */
+(function updateUnlockBadge(){
+  let total = 0, unlocked = 0;
+  PARTS.forEach(part=> part.lessons.forEach(l=>{ total++; if(l.url) unlocked++; }));
+  unlockBadge.textContent = unlocked >= total
+    ? "✓ Đã mở khoá toàn bộ"
+    : `🔓 Đã mở khoá ${unlocked}/${total} bài`;
+})();
 
 /* build scrubber */
 PARTS.forEach((part, i)=>{
@@ -416,6 +430,7 @@ PARTS.forEach((part, i)=>{
   seg.className = "seg" + (i===0 ? " active" : "");
   seg.style.flexGrow = part.lessons.length;
   seg.innerHTML = `<div class="p">Phần ${i+1}</div><div class="c">${part.lessons.length} bài</div>`;
+  seg.setAttribute("aria-label", `Phần ${i+1}: ${part.title}`);
   seg.addEventListener("click", ()=> openPart(i, true));
   scrubberEl.appendChild(seg);
 });
@@ -428,6 +443,7 @@ function updatePlayhead(i){
   document.querySelectorAll(".seg").forEach(s=>s.classList.remove("active"));
   seg.classList.add("active");
   playhead.style.left = (seg.offsetLeft + seg.offsetWidth/2 - 6) + "px";
+  seg.scrollIntoView({ behavior:"smooth", inline:"center", block:"nearest" });
 }
 
 /* build curriculum */
@@ -438,6 +454,9 @@ PARTS.forEach((part, pi)=>{
 
   const head = document.createElement("div");
   head.className = "part-head";
+  head.setAttribute("role", "button");
+  head.setAttribute("tabindex", "0");
+  head.setAttribute("aria-expanded", pi===0 ? "true" : "false");
   head.innerHTML = `
     <div class="left">
       <span class="tag">PHẦN ${pad(pi+1)}</span>
@@ -447,7 +466,14 @@ PARTS.forEach((part, pi)=>{
       <span class="count">${part.lessons.length} bài</span>
       <span class="chev">▾</span>
     </div>`;
-  head.addEventListener("click", ()=> wrap.classList.toggle("open"));
+  const toggleOpen = ()=>{
+    const isOpen = wrap.classList.toggle("open");
+    head.setAttribute("aria-expanded", isOpen ? "true" : "false");
+  };
+  head.addEventListener("click", toggleOpen);
+  head.addEventListener("keydown", e=>{
+    if(e.key==="Enter" || e.key===" "){ e.preventDefault(); toggleOpen(); }
+  });
   wrap.appendChild(head);
 
   const lessonsEl = document.createElement("div");
@@ -457,12 +483,20 @@ PARTS.forEach((part, pi)=>{
     const row = document.createElement("div");
     const hasLink = !!lesson.url;
     row.className = "lesson" + (hasLink ? " has-link" : "");
+    row.dataset.pi = pi;
+    row.dataset.li = li;
+    if(hasLink){
+      row.setAttribute("role", "button");
+      row.setAttribute("tabindex", "0");
+    } else {
+      row.title = "Chưa có link video";
+    }
     row.innerHTML = `
       <span class="code">${pad(li+1)}</span>
       <span class="title ${lesson.title ? "" : "empty"}">${lesson.title || "Chưa thêm tiêu đề"}</span>
       <span class="dur">${lesson.dur || "--:--"}</span>
       <span class="icon">${hasLink ? "▶" : "🔒"}</span>`;
-    row.addEventListener("click", ()=>{
+    const play = ()=>{
       if(!hasLink) return;
       document.getElementById("player").src = lesson.url;
       document.getElementById("player-title").textContent = lesson.title || `Bài ${pad(li+1)}`;
@@ -470,6 +504,11 @@ PARTS.forEach((part, pi)=>{
       document.getElementById("player-timecode").textContent = `P${pi+1} · B${pad(li+1)}`;
       window.scrollTo({ top:0, behavior:"smooth" });
       openPart(pi, false);
+      setActiveLesson(pi, li);
+    };
+    row.addEventListener("click", play);
+    row.addEventListener("keydown", e=>{
+      if(hasLink && (e.key==="Enter" || e.key===" ")){ e.preventDefault(); play(); }
     });
     lessonsEl.appendChild(row);
   });
@@ -479,14 +518,27 @@ PARTS.forEach((part, pi)=>{
 });
 
 function openPart(i, scroll){
-  document.querySelectorAll(".part").forEach(p=>p.classList.remove("open"));
+  document.querySelectorAll(".part").forEach(p=>{
+    p.classList.remove("open");
+    p.querySelector(".part-head").setAttribute("aria-expanded", "false");
+  });
   const target = document.getElementById("part-"+i);
   target.classList.add("open");
+  target.querySelector(".part-head").setAttribute("aria-expanded", "true");
   updatePlayhead(i);
   if(scroll) target.scrollIntoView({ behavior:"smooth", block:"start" });
 }
 
-window.addEventListener("load", ()=> updatePlayhead(0));
+function setActiveLesson(pi, li){
+  document.querySelectorAll(".lesson.playing").forEach(r=>r.classList.remove("playing"));
+  const row = document.querySelector(`.lesson[data-pi="${pi}"][data-li="${li}"]`);
+  if(row) row.classList.add("playing");
+}
+
+window.addEventListener("load", ()=>{
+  updatePlayhead(0);
+  setActiveLesson(0, 0);
+});
 window.addEventListener("resize", ()=> {
   const activeIdx = [...scrubberEl.children].findIndex(s=>s.classList && s.classList.contains("active"));
   if(activeIdx >= 0) updatePlayhead(activeIdx);
