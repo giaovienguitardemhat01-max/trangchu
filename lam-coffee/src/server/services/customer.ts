@@ -22,7 +22,7 @@ async function expireStaleRequests(ctx: Ctx, walletId: string) {
   await ctx.db.query(`UPDATE topup_requests SET status='expired' WHERE wallet_id=$1 AND status='pending' AND expires_at <= now()`, [walletId]);
 }
 
-export async function getMe(ctx: Ctx, actor: Actor, csrf: string) {
+export async function getMe(ctx: Ctx, actor: Actor, csrf: string, authMethod = 'otp') {
   const u = await ctx.db.query('SELECT id, display_name, onboarded_at, terms_accepted_at, created_at FROM users WHERE id=$1', [actor.userId]);
   const ids = await ctx.db.query('SELECT provider, subject, email, verified_at FROM auth_identities WHERE user_id=$1', [actor.userId]);
   const { roles, permissions } = await grantedRoles(ctx.db, actor.userId, ctx.storeId);
@@ -30,7 +30,7 @@ export async function getMe(ctx: Ctx, actor: Actor, csrf: string) {
   const phone = ids.rows.find((i) => i.provider === 'phone');
   const google = ids.rows.find((i) => i.provider === 'google');
   return {
-    user: { id: u.rows[0].id, display_name: u.rows[0].display_name, needs_onboarding: !u.rows[0].onboarded_at },
+    user: { id: u.rows[0].id, display_name: u.rows[0].display_name, needs_onboarding: !u.rows[0].onboarded_at, needs_password_change: authMethod === 'password_default' },
     identities: {
       phone: phone ? { masked: maskPhone(phone.subject), verified: !!phone.verified_at } : null,
       google: google ? { masked: maskEmail(google.email), verified: !!google.verified_at } : null,

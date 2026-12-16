@@ -13,13 +13,13 @@ const rangeQs = (r, from, to) => (r === 'custom' && from && to ? `from=${from}&t
 
 export async function loadOwner(path) {
   const o = O();
-  if (path === '/admin') o.dash = await get('/api/admin/dashboard?' + rangeQs(o.range, o.from, o.to));
+  if (path === '/admin') { const [d, pr] = await Promise.all([get('/api/admin/dashboard?' + rangeQs(o.range, o.from, o.to)), get('/api/admin/password-resets')]); o.dash = d; o.resets = pr.items; }
   if (path === '/admin/members') o.members = await get(`/api/admin/members?page=${o.mpage}&q=${encodeURIComponent(o.mq)}&status=${o.mstatus}`);
   if (path === '/admin/transactions') o.tx = await get(`/api/admin/transactions?${rangeQs(o.trange, o.from, o.to)}&page=${o.tpage}&kind=${o.tkind}&card=${encodeURIComponent(o.tcard)}`);
   if (path === '/admin/reports') o.rec = await get('/api/admin/reports/reconciliation?' + rangeQs(o.rrange, o.from, o.to));
   if (path === '/admin/settings') {
-    const [st, se, au] = await Promise.all([get('/api/admin/staff'), get('/api/admin/settings'), get('/api/admin/audit')]);
-    Object.assign(o, { staff: st, settings: se, audit: au });
+    const [st, se, au, pr] = await Promise.all([get('/api/admin/staff'), get('/api/admin/settings'), get('/api/admin/audit'), get('/api/admin/password-resets')]);
+    Object.assign(o, { staff: st, settings: se, audit: au, resets: pr.items });
   }
 }
 
@@ -51,7 +51,7 @@ export function ownerView() {
   if (p === '/admin') {
     const d = o.dash;
     if (!d) return loading;
-    return `<div class="headrow">${rangePicker(o.range, 'dashRange')}</div>${kpis(d.kpi)}
+    return `${o.resets?.length ? `<div class="notice warnbox" role="status"><b>${o.resets.length} yêu cầu đặt lại mật khẩu</b> đang chờ. <button class="link" data-nav="/admin/settings">Xem và xử lý</button></div>` : ''}<div class="headrow">${rangePicker(o.range, 'dashRange')}</div>${kpis(d.kpi)}
       <div class="grid section"><div class="panel"><div class="headrow"><h2>Hoạt động thẻ</h2><span class="chip">${dshort(d.range.from)} – ${dshort(d.range.to)}</span></div>${chart(d.series)}<p class="sub">Số liệu thật từ sổ giao dịch. Tiền nạp là tiền nhận trước, không cộng trùng với giá trị hàng đã bán.</p></div>
       <div class="panel"><div class="headrow"><h2>Quản trị nhanh</h2></div><div class="menulist">
         <button data-nav="/admin/members">${icon('users')}<span><b>Quản lý thành viên</b><br><small>Tạo thẻ, khóa/mở thẻ, xem số dư</small></span><span class="chev">${icon('chev')}</span></button>
@@ -108,7 +108,13 @@ export function ownerView() {
   if (!st || !se) return loading;
   const s = se.settings;
   const pol = (v) => (v === 'phase2' ? '<span class="chip warn">Giai đoạn 2</span>' : '<span class="chip warn">Chờ chốt</span>');
-  return `<div class="grid"><div class="panel"><div class="headrow"><h2>Nhân viên & phân quyền</h2><button class="btn" data-action="invite">Mời nhân viên</button></div>
+  const resets = o.resets || [];
+  const resetPanel = `<div class="panel" id="resets"><div class="headrow"><h2>Yêu cầu đặt lại mật khẩu</h2>${resets.length ? `<span class="chip warn">${resets.length} chờ xử lý</span>` : ''}</div>
+    ${resets.length ? resets.map((r) => `<div class="lineitem"><div><b>${esc(r.display_name || 'SĐT chưa có tài khoản')}</b><br><small>${esc(r.phone_masked)}${r.card_code ? ' · ' + esc(r.card_code) : ''} · ${dt(r.created_at)}</small>${r.note ? `<br><small>“${esc(r.note)}”</small>` : ''}</div>
+      <div class="actions" style="justify-content:flex-end">${r.has_account ? `<button class="btn" data-action="resolveReset" data-id="${esc(r.id)}" data-do="reset">Đặt lại</button>` : ''}<button class="btn ghost" data-action="resolveReset" data-id="${esc(r.id)}" data-do="reject">Từ chối</button></div></div>`).join('') : '<div class="empty">Không có yêu cầu nào.</div>'}
+    <div class="notice">Chỉ đặt lại sau khi đã xác minh đúng chủ thẻ (gặp tại quầy hoặc gọi lại đúng số). Sau khi đặt lại, mật khẩu = số điện thoại và khách bắt buộc đổi khi đăng nhập.</div>
+    <button class="btn alt full section" data-action="changePw">Đổi mật khẩu của tôi</button></div>`;
+  return `${resetPanel}<div class="grid section"><div class="panel"><div class="headrow"><h2>Nhân viên & phân quyền</h2><button class="btn" data-action="invite">Mời nhân viên</button></div>
       ${st.members.map((m) => `<div class="lineitem"><div><b>${esc(m.display_name)}</b>${m.is_self ? ' <small>(bạn)</small>' : ''}<br><small>${m.role === 'owner' ? 'Chủ cửa hàng' : 'Nhân viên'} · ${esc(m.phone_masked || m.email_masked || '')}</small><br><span class="badgegroup">${m.permissions.map((x) => `<span class="chip warn">${esc(PERM_LABEL[x] || x)}</span>`).join('')}</span></div>
         <div style="text-align:right">${statusChip(m.status)}${m.role === 'staff' ? `<br><button class="link" data-action="editStaff" data-id="${esc(m.id)}">Sửa quyền</button>` : ''}</div></div>`).join('')}
       ${st.invitations.length ? `<h3 class="section">Lời mời đang chờ</h3>${st.invitations.map((i) => `<div class="lineitem"><div><b>${esc(i.display_name || i.identity_value)}</b><br><small>${i.provider === 'phone' ? 'SĐT' : 'Google'} ${esc(i.identity_value)} · hết hạn ${dt(i.expires_at)}</small></div><button class="btn ghost" data-action="cancelInvite" data-id="${esc(i.id)}">Hủy</button></div>`).join('')}` : ''}
@@ -173,7 +179,7 @@ async function openMember(id) {
       <div class="lineitem"><span>Google</span><b>${esc(m.email_masked || '—')}</b></div><div class="lineitem"><span>Tham gia</span><b>${dt(m.joined_at)}</b></div>
       ${m.status_reason ? `<div class="lineitem"><span>Lý do trạng thái</span><b>${esc(m.status_reason)}</b></div>` : ''}
       ${m.replaced_cards.length ? `<div class="lineitem"><span>Mã thẻ cũ</span><b>${m.replaced_cards.map((c) => esc(c.public_code)).join(', ')}</b></div>` : ''}
-      <div class="actions section"><button class="btn ${m.status === 'active' ? 'danger' : 'alt'}" data-action="lockCard" data-id="${esc(m.card_id)}" data-to="${m.status === 'active' ? 'locked' : 'active'}">${m.status === 'active' ? 'Khóa thẻ' : 'Mở khóa thẻ'}</button><button class="btn ghost" data-action="replaceCard" data-id="${esc(m.card_id)}">Thay mã thẻ</button></div>
+      <div class="actions section"><button class="btn ${m.status === 'active' ? 'danger' : 'alt'}" data-action="lockCard" data-id="${esc(m.card_id)}" data-to="${m.status === 'active' ? 'locked' : 'active'}">${m.status === 'active' ? 'Khóa thẻ' : 'Mở khóa thẻ'}</button><button class="btn ghost" data-action="replaceCard" data-id="${esc(m.card_id)}">Thay mã thẻ</button><button class="btn ghost" data-action="resetMemberPw" data-id="${esc(m.card_id)}">Đặt lại mật khẩu</button></div>
       <h3 class="section">Lịch sử giao dịch</h3>${txlist(m.transactions, { empty: 'Chưa có giao dịch.' })}`);
   } catch (e) { updateModal(`<div class="notice error">${esc(e.message)}</div>`); }
 }
@@ -242,7 +248,7 @@ forms.refund = async (f) => {
 // ---------- Nhân viên ----------
 const permChecks = (sel) => `<div class="checks">${Object.entries(PERM_LABEL).map(([k, v]) => `<label><input type="checkbox" name="perm" value="${k}" ${sel.includes(k) ? 'checked' : ''}> ${esc(v)}</label>`).join('')}</div>`;
 actions.invite = () => openModal('Mời nhân viên', `<form data-form="invite" novalidate><div class="field"><label for="iv">Số điện thoại hoặc email Google</label><input id="iv" name="identity" required placeholder="0901234567 hoặc ten@gmail.com"></div>
-  <div class="field"><label for="ivn">Tên hiển thị (tuỳ chọn)</label><input id="ivn" name="display_name" maxlength="60"></div><b>Quyền được cấp</b>${permChecks(['pos.debit', 'pos.topup', 'pos.lookup'])}
+  <div class="field"><label for="ivn">Tên hiển thị (tuỳ chọn)</label><input id="ivn" name="display_name" maxlength="60"></div><b>Quyền được cấp</b>${permChecks(['pos.debit', 'pos.topup', 'pos.lookup', 'pos.member_create'])}
   <div class="notice">Người được mời đăng nhập bằng đúng SĐT (OTP) hoặc Google này để nhận quyền. Lời mời hết hạn sau 7 ngày.</div><button class="btn full" type="submit">Gửi lời mời</button></form>`);
 const checkedPerms = (f) => [...f.querySelectorAll('input[name=perm]:checked')].map((x) => x.value);
 forms.invite = async (f) => {
@@ -274,6 +280,26 @@ forms.settings = async (f) => {
   const v = (n) => field(f, n).replace(/[.\s,đ]/g, '');
   await busy(f.querySelector('button'), async () => {
     try { await patch('/api/admin/settings', { name: field(f, 'name'), support_phone: field(f, 'support_phone'), topup_min: v('topup_min') || null, topup_max: v('topup_max') || null, debit_max: v('debit_max') || null }); toast('Đã lưu cài đặt.'); await hooks.loadMe(); await hooks.refresh(); }
+    catch (e) { toast(e.message, 'error'); }
+  });
+};
+
+// ---------- Đặt lại mật khẩu ----------
+actions.resolveReset = async (el) => {
+  const reset = el.dataset.do === 'reset';
+  await busy(el, async () => {
+    try {
+      await post('/api/admin/password-resets/' + el.dataset.id, { action: el.dataset.do });
+      toast(reset ? 'Đã đặt lại: mật khẩu của khách giờ là số điện thoại.' : 'Đã từ chối yêu cầu.');
+      await hooks.refresh();
+    } catch (e) { toast(e.message, 'error'); }
+  });
+};
+actions.resetMemberPw = (el) => openModal('Đặt lại mật khẩu', `<p class="sub">Mật khẩu của khách sẽ trở về <b>số điện thoại</b>; mọi phiên đăng nhập hiện tại bị đăng xuất và khách phải đổi mật khẩu khi vào lại. Chỉ làm sau khi đã xác minh đúng chủ thẻ.</p>
+  <div class="actions"><button class="btn ghost" data-action="closeModal" style="flex:1">Hủy</button><button class="btn" data-action="confirmResetMemberPw" data-id="${esc(el.dataset.id)}" style="flex:2">Đặt lại mật khẩu</button></div>`);
+actions.confirmResetMemberPw = async (el) => {
+  await busy(el, async () => {
+    try { await post(`/api/admin/members/${el.dataset.id}/reset-password`); closeModal(); toast('Đã đặt lại mật khẩu về số điện thoại.'); }
     catch (e) { toast(e.message, 'error'); }
   });
 };

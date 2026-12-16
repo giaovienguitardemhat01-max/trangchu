@@ -7,7 +7,7 @@ Môi trường: Linux container, Node 22, PostgreSQL 16, Chromium headless (Play
 | `npm run lint` | 0 lỗi |
 | `npm run typecheck` | 0 lỗi |
 | `npm run build` | OK |
-| `npm test` (Vitest, DB thật) | **31/31 đạt** |
+| `npm test` (Vitest, DB thật) | **39/39 đạt** (thêm 8 test đăng nhập mật khẩu, quên/đặt lại mật khẩu, quầy tạo thẻ) |
 | `npm run test:e2e` (Playwright) | **12/12 đạt** |
 | Production guard (`NODE_ENV=production`) | Từ chối khởi động với `OTP_PROVIDER=dev_console`; `/api/dev/otp` trả 404; HSTS + CSP bật; POST khác Origin bị chặn |
 | Quét camera thật qua `getUserMedia` (camera giả lập Chromium phát video chứa QR) | Đọc được mã, mở đúng thẻ, giải phóng stream sau khi quét. Chromium Linux không có BarcodeDetector nên đã kiểm tra nhánh **jsQR**; nhánh BarcodeDetector (Chrome Android) cần thử máy thật |

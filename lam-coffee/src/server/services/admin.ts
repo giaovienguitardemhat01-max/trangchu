@@ -376,7 +376,7 @@ export async function inviteStaff(ctx: Ctx, actor: Actor, body: { identity?: unk
   return withTx(ctx.db, async (c) => {
     // Nếu người đó đã có tài khoản: cấp quyền ngay; ngược lại tạo lời mời chờ đăng nhập.
     const subjectSql = provider === 'phone' ? `provider='phone' AND subject=$1` : `provider='google' AND lower(email)=$1`;
-    const existing = await c.query(`SELECT user_id FROM auth_identities WHERE ${subjectSql} AND verified_at IS NOT NULL`, [value]);
+    const existing = await c.query(`SELECT user_id FROM auth_identities WHERE ${subjectSql}${provider === 'google' ? ' AND verified_at IS NOT NULL' : ''}`, [value]);
     if (existing.rows[0]) {
       const uid = existing.rows[0].user_id;
       const m = await c.query('SELECT role FROM store_memberships WHERE store_id=$1 AND user_id=$2', [ctx.storeId, uid]);

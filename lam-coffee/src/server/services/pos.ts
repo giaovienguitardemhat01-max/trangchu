@@ -2,7 +2,8 @@ import { withTx, type Tx } from '../db.js';
 import { requestHash, safeEqual, sha256 } from '../crypto.js';
 import { AppError } from '../errors.js';
 import { parseAmount } from '../money.js';
-import { maskPhone } from '../phone.js';
+import { maskPhone, normalizePhone } from '../phone.js';
+import { ensureWallet } from './accounts.js';
 import type { Actor, Ctx } from '../context.js';
 import { audit } from './audit.js';
 import { getStore } from './store.js';
@@ -224,4 +225,26 @@ export async function staffHistory(ctx: Ctx, actor: Actor, q: { kind?: string; p
     params,
   );
   return { scope: all ? 'store' : 'mine', page, total: Number(r.rows[0]?.total || 0), items: r.rows.map(({ total: _t, ...x }) => x) };
+}
+
+/**
+ * Quầy tạo thẻ khách mới (quyền pos.member_create): tài khoản theo SĐT, thẻ số dư 0,
+ * mật khẩu ban đầu = SĐT (khách bị bắt đổi khi đăng nhập lần đầu). Trả về phiên quầy để nạp tiền ngay.
+ */
+export async function createMemberAtCounter(ctx: Ctx, actor: Actor, body: { display_name?: unknown; phone?: unknown }) {
+  requirePerm(actor, 'pos.member_create');
+  const name = typeof body.display_name === 'string' ? body.display_name.trim().replace(/\s+/g, ' ') : '';
+  if (!name || name.length > 60) throw new AppError('VALIDATION', 'Nhập tên khách (tối đa 60 ký tự).');
+  const phone = normalizePhone(body.phone);
+  const checkoutId = await withTx(ctx.db, async (c) => {
+    const dup = await c.query(`SELECT 1 FROM auth_identities WHERE provider='phone' AND subject=$1`, [phone]);
+    if (dup.rows[0]) throw new AppError('IDENTITY_CONFLICT', 'Số điện thoại này đã có thẻ. Hãy tra cứu thẻ thay vì tạo mới.');
+    const u = await c.query('INSERT INTO users(display_name, onboarded_at) VALUES ($1, now()) RETURNING id', [name]);
+    await c.query(`INSERT INTO auth_identities(user_id, provider, subject) VALUES ($1,'phone',$2)`, [u.rows[0].id, phone]);
+    const { cardId } = await ensureWallet(c, u.rows[0].id, ctx.storeId);
+    await audit(c, { storeId: ctx.storeId, actorUserId: actor.userId, action: 'member.created', targetType: 'card', targetId: cardId, requestId: actor.requestId, ip: actor.ip, metadata: { via: 'counter' } });
+    // Khách đang có mặt tại quầy, vừa đọc SĐT: cho phép nạp; trừ tiền vẫn cần xác minh (QR / mã 6 số).
+    return createCheckout(c, ctx, actor, cardId, 'manual', null);
+  });
+  return checkoutView(ctx, actor, checkoutId);
 }

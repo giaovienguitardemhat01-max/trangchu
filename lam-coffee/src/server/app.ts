@@ -17,6 +17,7 @@ import { registerAuthRoutes } from './routes/auth.js';
 import { registerCustomerRoutes } from './routes/customer.js';
 import { registerPosRoutes } from './routes/pos.js';
 import { registerAdminRoutes } from './routes/admin.js';
+import { registerPasswordRoutes } from './routes/password.js';
 import { COOKIE, loadSession, type SessionRow } from './auth/sessions.js';
 import { grantedRoles } from './services/accounts.js';
 
@@ -71,13 +72,19 @@ export async function buildApp(cfg: Config, opts: { logger?: boolean } = {}) {
   // Nạp phiên từ cookie; xác định vai trò hợp lệ từ DB (không tin client).
   app.addHook('preHandler', async (req) => {
     if (!req.url.startsWith('/api/')) return;
-    ctx.limits.general.check('ip:' + req.ip);
     const s = await loadSession(db, req.cookies[COOKIE]);
+    // Đã đăng nhập: giới hạn theo tài khoản (nhiều khách dùng chung wifi quán = chung IP). Chưa đăng nhập: theo IP.
+    ctx.limits.general.check(s ? 'u:' + s.user_id : 'ip:' + req.ip);
     req.session = s;
     if (s) {
       const { roles, permissions } = await grantedRoles(db, s.user_id, storeId);
       const role = roles.includes(s.active_role) ? s.active_role : 'customer';
       req.actor = { userId: s.user_id, sessionId: s.id, role, permissions: role === 'customer' ? [] : permissions, requestId: req.id, ip: req.ip };
+      // Đăng nhập bằng mật khẩu mặc định (= SĐT): chỉ được xem hồ sơ, đổi mật khẩu, đăng xuất.
+      const path = req.url.split('?')[0];
+      if (s.auth_method === 'password_default' && !['/api/me', '/api/me/password', '/api/auth/logout', '/api/auth/config'].includes(path)) {
+        throw new AppError('PASSWORD_CHANGE_REQUIRED');
+      }
     }
     // CSRF: mọi request thay đổi trạng thái phải là JSON (buộc preflight cross-site) và, nếu có phiên, kèm token.
     const unsafe = !['GET', 'HEAD', 'OPTIONS'].includes(req.method);
@@ -110,6 +117,7 @@ export async function buildApp(cfg: Config, opts: { logger?: boolean } = {}) {
   registerCustomerRoutes(app, ctx);
   registerPosRoutes(app, ctx);
   registerAdminRoutes(app, ctx);
+  registerPasswordRoutes(app, ctx);
 
   app.get('/api/health', async () => {
     await db.query('SELECT 1');

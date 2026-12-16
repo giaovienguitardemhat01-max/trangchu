@@ -1,7 +1,8 @@
 import { S, setRender, render, go, actions, runCleanups, closeModal, hooks, setUrl } from './core.js';
 import { get, post, setCsrf, ApiError } from './api.js';
 import { $, esc, brand, icon, initials, toast } from './ui.js';
-import { loginView, onboardingView } from './views/auth.js';
+import { loginView, onboardingView, passwordChangeView } from './views/auth.js';
+import { landingView } from './views/landing.js';
 import { customerTitle, customerView, loadCustomer } from './views/customer.js';
 import { posTitle, posView, loadPos } from './views/pos.js';
 import { ownerTitle, ownerView, loadOwner } from './views/owner.js';
@@ -72,9 +73,20 @@ function doRender() {
   const app = $('#app');
   const p = S.path;
   if (!S.me) {
-    if (p !== '/login') { setUrl('/login'); S.path = '/login'; }
+    if (p !== '/login') {
+      if (p !== '/') { setUrl('/'); S.path = '/'; }
+      document.title = 'LAM COFFEE • Thẻ thành viên trả trước';
+      app.innerHTML = banners() + landingView();
+      return;
+    }
     document.title = 'Đăng nhập • LAM COFFEE';
     app.innerHTML = banners() + loginView();
+    return;
+  }
+  if (S.me.user.needs_password_change) {
+    if (p !== '/onboarding') { setUrl('/onboarding'); S.path = '/onboarding'; }
+    document.title = 'Đổi mật khẩu • LAM COFFEE';
+    app.innerHTML = banners() + passwordChangeView();
     return;
   }
   if (S.me.user.needs_onboarding) {
@@ -99,7 +111,7 @@ setRender(doRender);
 
 /** Tải dữ liệu cho màn hình hiện tại rồi vẽ lại. */
 export async function refresh() {
-  if (!S.me || S.me.user.needs_onboarding) return render();
+  if (!S.me || S.me.user.needs_onboarding || S.me.user.needs_password_change) return render();
   const seq = ++loadSeq;
   const sec = section();
   try {
@@ -121,7 +133,7 @@ actions.logout = async () => {
   runCleanups();
   S.me = null; S.data = {};
   setCsrf('');
-  go('/login', { replace: true });
+  go('/', { replace: true });
 };
 
 export async function switchRole(role) {

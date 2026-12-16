@@ -38,7 +38,7 @@ npm run seed
 npm run dev
 ```
 
-Mở http://localhost:3000. Ở môi trường dev, OTP **không gửi SMS**: mã hiển thị ngay trên màn hình đăng nhập và in ra log server.
+Mở http://localhost:3000 → Trang chủ → **Đăng nhập**: nhập số điện thoại, mật khẩu ban đầu = số điện thoại, sau đó đổi mật khẩu.
 
 Tài khoản demo (từ `npm run seed`, chỉ dev/test):
 
@@ -62,7 +62,7 @@ Thử nhanh luồng quầy trên 1 máy tính: mở 2 cửa sổ (một cửa s�
 | `npm run migrate` | Áp dụng migration SQL trong `migrations/` |
 | `npm run seed` | Dữ liệu demo (bị chặn khi `NODE_ENV=production`) |
 | `npm run owner:bootstrap -- --phone 09xxxxxxxx --name "Tên"` | Gán chủ cửa hàng lần đầu (chạy trên máy chủ) |
-| `npm test` | 31 kiểm thử tích hợp trên PostgreSQL thật (DB `lam_coffee_test`, sẽ bị xóa sạch) |
+| `npm test` | 39 kiểm thử tích hợp trên PostgreSQL thật (DB `lam_coffee_test`, sẽ bị xóa sạch) |
 | `npm run test:e2e` | 12 kịch bản Playwright (DB `lam_coffee_e2e`, cổng 3100) |
 | `npm run lint` · `npm run typecheck` | ESLint · TypeScript |
 | `npm run build` · `npm start` | Build ra `dist/` và chạy production |
@@ -71,7 +71,21 @@ Kiểm thử dùng `TEST_DATABASE_URL` / `E2E_DATABASE_URL` (mặc định `post
 
 ## Cấu hình xác thực
 
-### OTP SMS
+### Đăng nhập bằng số điện thoại + mật khẩu (mặc định)
+- Mọi người dùng (khách, quầy, chủ quán) đăng nhập bằng **số điện thoại + mật khẩu**. Mật khẩu ban đầu = **chính số điện thoại** (ví dụ `0901234567`).
+- Đăng nhập bằng mật khẩu ban đầu => server **chặn mọi thao tác** cho tới khi đổi mật khẩu (vì ai biết số điện thoại cũng đoán được mật khẩu này). Mật khẩu mới ≥ 6 ký tự, không trùng SĐT, không quá dễ đoán; lưu bằng scrypt.
+- Đổi mật khẩu: **Tài khoản → Đổi mật khẩu**; các thiết bị khác bị đăng xuất.
+- **Quên mật khẩu**: màn đăng nhập → *Quên mật khẩu?* → gửi yêu cầu (trả lời giống nhau dù SĐT có tài khoản hay không). Chủ quán thấy ở **Tổng quan** và **Cài đặt → Yêu cầu đặt lại mật khẩu**, xác minh khách rồi bấm **Đặt lại** => mật khẩu về số điện thoại, mọi phiên cũ bị đăng xuất. Chủ cũng có nút **Đặt lại mật khẩu** trong chi tiết thành viên.
+- Chống dò mật khẩu: sai 5 lần/15 phút/SĐT hoặc 30 lần/15 phút/IP thì khóa tạm.
+- Số điện thoại chưa có tài khoản + mật khẩu = SĐT => tạo tài khoản khách mới (thẻ 0 đ). Rủi ro cần biết: người khác có thể đăng ký trước bằng SĐT của bạn; khi đó dùng *Quên mật khẩu* để chủ quán xử lý.
+
+### Phân quyền
+- **Chủ cửa hàng**: toàn quyền (thành viên, khóa/mở thẻ, hoàn tiền, đối soát, xuất CSV, nhân viên, cài đặt, đặt lại mật khẩu, và mọi chức năng quầy).
+- **Quầy / nhân viên** (mặc định): quét QR / tra cứu thẻ, **tạo thẻ khách mới**, **nạp tiền**, **thanh toán (trừ tiền)**. Chủ có thể bật/tắt từng quyền trong **Cài đặt**.
+- **Khách**: thẻ của chính mình.
+
+### OTP SMS (tuỳ chọn, mặc định tắt)
+Bật bằng `LOGIN_OTP=true` nếu muốn thêm đăng nhập bằng mã SMS.
 - `OTP_PROVIDER=dev_console`: chỉ development/test; server **từ chối khởi động** nếu dùng ở production.
 - `OTP_PROVIDER=twilio_verify`: đã viết adapter Twilio Verify (`src/server/auth/otpProviders.ts`), cần `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_VERIFY_SERVICE_SID`. **Chưa nghiệm thu với tài khoản thật.** Chi phí tính theo lượt gửi — cần chủ quán xác minh bảng giá hiện hành cho số Việt Nam.
 - Muốn dùng nhà cung cấp SMS trong nước (eSMS, SpeedSMS, VNPT…): viết thêm một lớp `OtpProvider` (2 hàm `send`/`check`) — không đổi phần còn lại.

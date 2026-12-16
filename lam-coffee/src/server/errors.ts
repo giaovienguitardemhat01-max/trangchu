@@ -4,7 +4,7 @@ export type ErrorCode =
   | 'AUTH_EXPIRED' | 'AUTH_REQUIRED' | 'NETWORK_UNKNOWN' | 'NOT_FOUND' | 'VALIDATION' | 'RATE_LIMITED'
   | 'OTP_INVALID' | 'OTP_EXPIRED' | 'OTP_TOO_MANY' | 'IDENTITY_CONFLICT' | 'CSRF' | 'ALREADY_REFUNDED'
   | 'NOT_REFUNDABLE' | 'VERIFICATION_REQUIRED' | 'LIMIT_EXCEEDED' | 'REQUEST_NOT_PENDING'
-  | 'NOT_CONFIGURED' | 'INTERNAL';
+  | 'NOT_CONFIGURED' | 'INTERNAL' | 'AUTH_INVALID' | 'PASSWORD_CHANGE_REQUIRED';
 
 const MESSAGES: Record<ErrorCode, [number, string]> = {
   INSUFFICIENT_BALANCE: [409, 'Số dư không đủ để thanh toán.'],
@@ -35,6 +35,8 @@ const MESSAGES: Record<ErrorCode, [number, string]> = {
   REQUEST_NOT_PENDING: [409, 'Yêu cầu nạp không còn ở trạng thái chờ.'],
   NOT_CONFIGURED: [501, 'Tính năng chưa được cấu hình nhà cung cấp.'],
   INTERNAL: [500, 'Có lỗi hệ thống. Vui lòng thử lại.'],
+  AUTH_INVALID: [401, 'Số điện thoại hoặc mật khẩu không đúng.'],
+  PASSWORD_CHANGE_REQUIRED: [403, 'Vui lòng đổi mật khẩu trước khi tiếp tục.'],
 };
 
 export class AppError extends Error {

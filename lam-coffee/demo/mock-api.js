@@ -3,7 +3,7 @@
 // theo server thật (src/server/services/*) để duyệt giao diện và quy trình.
 import QRCode from 'qrcode';
 
-const KEY = 'lam-demo-v1';
+const KEY = 'lam-demo-v2';
 const TZ = 'Asia/Ho_Chi_Minh';
 const QR_TTL = 120;
 const MSG = {
@@ -11,7 +11,7 @@ const MSG = {
   QR_EXPIRED: [410, 'Mã QR đã hết hạn. Nhờ khách mở mã mới.'], QR_INVALID: [400, 'Mã QR không thuộc hệ thống LAM hoặc đã được sử dụng.'],
   CHECKOUT_CONSUMED: [409, 'Phiên quét này đã được dùng. Vui lòng quét lại mã của khách.'], CHECKOUT_EXPIRED: [410, 'Phiên quét đã hết hạn. Vui lòng quét lại mã của khách.'],
   AMOUNT_INVALID: [400, 'Số tiền không hợp lệ. Nhập số nguyên dương (VNĐ).'], FORBIDDEN: [403, 'Bạn không có quyền thực hiện thao tác này.'],
-  IDEMPOTENCY_CONFLICT: [409, 'Mã yêu cầu đã dùng cho một giao dịch khác.'], AUTH_REQUIRED: [401, 'Vui lòng đăng nhập.'], NOT_FOUND: [404, 'Không tìm thấy dữ liệu.'],
+  IDEMPOTENCY_CONFLICT: [409, 'Mã yêu cầu đã dùng cho một giao dịch khác.'], AUTH_REQUIRED: [401, 'Vui lòng đăng nhập.'], AUTH_INVALID: [401, 'Số điện thoại hoặc mật khẩu không đúng.'], PASSWORD_CHANGE_REQUIRED: [403, 'Vui lòng đổi mật khẩu trước khi tiếp tục.'], NOT_FOUND: [404, 'Không tìm thấy dữ liệu.'],
   VALIDATION: [400, 'Dữ liệu không hợp lệ.'], RATE_LIMITED: [429, 'Bạn thao tác quá nhanh. Vui lòng thử lại sau.'], OTP_INVALID: [400, 'Mã OTP không đúng.'],
   OTP_EXPIRED: [410, 'Mã OTP đã hết hạn. Vui lòng gửi lại mã.'], IDENTITY_CONFLICT: [409, 'Phương thức đăng nhập này đã gắn với tài khoản khác. Vui lòng liên hệ quầy.'],
   ALREADY_REFUNDED: [409, 'Giao dịch này đã được hoàn tiền.'], NOT_REFUNDABLE: [400, 'Chỉ hoàn được giao dịch trừ tiền đã thành công.'],
@@ -31,7 +31,7 @@ const now = () => new Date().toISOString();
 const localDay = (d) => new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(new Date(d));
 const maskPhone = (p) => (p ? '0' + p.slice(3, 5) + '•••' + p.slice(-4) : null);
 const maskEmail = (e) => { if (!e) return null; const [u, d] = e.split('@'); return (u.length <= 2 ? u[0] + '•' : u.slice(0, 2) + '•••') + '@' + d; };
-const PERMS_ALL = ['pos.debit', 'pos.topup', 'pos.lookup', 'pos.history_all'];
+const PERMS_ALL = ['pos.debit', 'pos.topup', 'pos.lookup', 'pos.member_create', 'pos.history_all'];
 
 function normPhone(v) {
   let s = String(v || '').replace(/[\s.\-()]/g, '');
@@ -64,10 +64,10 @@ function addUser(name, phone, role, perms) {
   return u;
 }
 function seed() {
-  D = { users: [], wallets: [], cards: [], members: [], invites: [], qrs: [], checkouts: [], topups: [], txs: [], audit: [], otps: {}, session: null, txSeq: 1000,
+  D = { resets: [], users: [], wallets: [], cards: [], members: [], invites: [], qrs: [], checkouts: [], topups: [], txs: [], audit: [], otps: {}, session: null, txSeq: 1000,
     store: { name: 'LAM COFFEE', settings: { topup_min: null, topup_max: null, debit_max: null, support_phone: null } } };
   const owner = addUser('Chủ LAM', '+84901000001', 'owner');
-  const staff = addUser('Quản lý quầy', '+84901000002', 'staff', ['pos.debit', 'pos.topup', 'pos.lookup']);
+  const staff = addUser('Quản lý quầy', '+84901000002', 'staff', ['pos.debit', 'pos.topup', 'pos.lookup', 'pos.member_create']);
   const ma = addUser('Minh Anh', '+84901230128');
   const hn = addUser('Hoàng Nam', '+84911230129');
   const gh = addUser('Gia Hân', '+84981230131');
@@ -115,9 +115,9 @@ function rolesOf(userId) {
   const m = D.members.find((x) => x.userId === userId && x.status === 'active');
   return { roles: m ? ['customer', m.role] : ['customer'], perms: m ? (m.role === 'owner' ? PERMS_ALL : m.perms) : [] };
 }
-function login(userId) {
+function login(userId, method = 'demo') {
   const { roles } = rolesOf(userId);
-  D.session = { userId, role: roles.includes('owner') ? 'owner' : roles.includes('staff') ? 'staff' : 'customer', csrf: token(), created: Date.now() };
+  D.session = { userId, method, role: roles.includes('owner') ? 'owner' : roles.includes('staff') ? 'staff' : 'customer', csrf: token(), created: Date.now() };
   audit('auth.login', userId);
 }
 function actor() {
@@ -129,7 +129,7 @@ function actor() {
 }
 const needOwner = (a) => { if (a.role !== 'owner') fail('FORBIDDEN'); };
 const needPerm = (a, p) => { if ((a.role !== 'staff' && a.role !== 'owner') || !a.perms.includes(p)) fail('FORBIDDEN'); };
-function loginWithPhone(phone) {
+function loginWithPhone(phone, method = 'demo') {
   let u = D.users.find((x) => x.phone === phone);
   let isNew = false;
   if (!u) {
@@ -147,7 +147,7 @@ function loginWithPhone(phone) {
     if (m) Object.assign(m, { perms: inv.perms, status: 'active' }); else D.members.push({ id: uid(), userId: u.id, role: 'staff', perms: inv.perms, status: 'active' });
     inv.status = 'accepted';
   }
-  login(u.id);
+  login(u.id, method);
   return isNew;
 }
 
@@ -165,7 +165,66 @@ const sum = (arr, k) => arr.filter((t) => t.kind === k).reduce((a, t) => a + t.a
 const R = [];
 const on = (m, re, fn) => R.push([m, re, fn]);
 
-on('GET', /^\/api\/auth\/config$/, () => ({ google: false, google_mode: null, otp_provider: 'dev_console', env: 'demo', dev: true, demo: true }));
+on('GET', /^\/api\/auth\/config$/, () => ({ google: false, google_mode: null, otp_provider: 'disabled', env: 'demo', dev: true, demo: true, password_login: true, otp_login: false, store_name: D.store.name, support_phone: D.store.settings.support_phone }));
+// Mật khẩu demo lưu dạng thường trong trình duyệt (chỉ demo). Server thật dùng scrypt.
+const isDefaultPw = (pw, phone) => { const s = String(pw).replace(/[\s.\-()]/g, ''); return s === '0' + phone.slice(3) || s === phone || s === phone.slice(1); };
+on('POST', /^\/api\/auth\/password\/login$/, (b) => {
+  let phone;
+  try { phone = normPhone(b.phone); } catch { fail('AUTH_INVALID', 'Số điện thoại không hợp lệ.'); }
+  const u = D.users.find((x) => x.phone === phone);
+  const pw = String(b.password || '');
+  let method = null;
+  if (u) method = u.pw ? (u.pw === pw ? 'password' : null) : isDefaultPw(pw, phone) ? 'password_default' : null;
+  else if (isDefaultPw(pw, phone)) method = 'password_default';
+  if (!method) fail('AUTH_INVALID');
+  const isNew = loginWithPhone(phone, method);
+  return { ok: true, is_new: isNew, must_change_password: method === 'password_default' };
+});
+on('POST', /^\/api\/me\/password$/, (b) => {
+  const a = actor(); const u = userById(a.userId);
+  const ok = D.session.method === 'password_default' || D.session.method === 'demo' || (u.pw ? u.pw === b.current_password : isDefaultPw(b.current_password || '', u.phone));
+  if (!ok) fail('VALIDATION', 'Mật khẩu hiện tại không đúng.');
+  const n = String(b.new_password || '');
+  if (n.length < 6 || n.length > 72) fail('VALIDATION', 'Mật khẩu mới phải từ 6 đến 72 ký tự.');
+  if (isDefaultPw(n, u.phone)) fail('VALIDATION', 'Mật khẩu mới không được trùng số điện thoại.');
+  if (/^(\d)\1+$/.test(n) || ['123456', '12345678', '123456789', 'password'].includes(n.toLowerCase())) fail('VALIDATION', 'Mật khẩu quá dễ đoán. Hãy chọn mật khẩu khác.');
+  u.pw = n; D.session.method = 'password'; audit('auth.password_changed', a.userId);
+  return { ok: true };
+});
+on('POST', /^\/api\/auth\/password\/forgot$/, (b) => {
+  const phone = normPhone(b.phone); const u = D.users.find((x) => x.phone === phone);
+  D.resets.push({ id: uid(), userId: u?.id || null, phone, note: String(b.note || '').trim() || null, status: 'pending', created_at: now() });
+  audit('auth.password_reset_requested', u?.id);
+  return { ok: true, message: 'Đã gửi yêu cầu. Vui lòng liên hệ quầy để xác minh; sau khi quán đặt lại, mật khẩu sẽ là số điện thoại của bạn.' };
+});
+on('GET', /^\/api\/admin\/password-resets$/, () => {
+  needOwner(actor());
+  return { items: D.resets.filter((r) => r.status === 'pending').map((r) => { const u = r.userId && userById(r.userId); const w = u && walletOfUser(u.id); return { id: r.id, phone_masked: maskPhone(r.phone), note: r.note, created_at: r.created_at, display_name: u?.name || null, card_code: w ? cardOfWallet(w.id)?.code : null, has_account: !!u }; }) };
+});
+function resetPw(userId, actorId) { const u = userById(userId); u.pw = null; audit('auth.password_reset', actorId); if (D.session && D.session.userId === userId && userId !== actorId) D.session = null; }
+on('POST', /^\/api\/admin\/password-resets\/([\w-]+)$/, (b, _q, m) => {
+  const a = actor(); needOwner(a);
+  const r = D.resets.find((x) => x.id === m[1] && x.status === 'pending'); if (!r) fail('NOT_FOUND', 'Yêu cầu không còn chờ xử lý.');
+  if (b.action === 'reset') { if (!r.userId) fail('NOT_FOUND', 'Số điện thoại này chưa có tài khoản. Hãy từ chối yêu cầu.'); resetPw(r.userId, a.userId); r.status = 'resolved'; }
+  else { r.status = 'rejected'; }
+  return { ok: true };
+});
+on('POST', /^\/api\/admin\/members\/([\w-]+)\/reset-password$/, (_b, _q, m) => {
+  const a = actor(); needOwner(a);
+  const c = D.cards.find((x) => x.id === m[1]); if (!c) fail('NOT_FOUND');
+  const w = D.wallets.find((x) => x.id === c.walletId); resetPw(w.userId, a.userId);
+  for (const r of D.resets) if (r.userId === w.userId && r.status === 'pending') r.status = 'resolved';
+  return { ok: true };
+});
+on('POST', /^\/api\/pos\/members$/, (b) => {
+  const a = actor(); needPerm(a, 'pos.member_create');
+  const name = String(b.display_name || '').trim(); if (!name || name.length > 60) fail('VALIDATION', 'Nhập tên khách (tối đa 60 ký tự).');
+  const phone = normPhone(b.phone);
+  if (D.users.some((u) => u.phone === phone)) fail('IDENTITY_CONFLICT', 'Số điện thoại này đã có thẻ. Hãy tra cứu thẻ thay vì tạo mới.');
+  const u = addUser(name, phone); audit('member.created', a.userId);
+  return coView(a, newCheckout(a, cardOfWallet(walletOfUser(u.id).id).id, 'manual'));
+});
+
 on('POST', /^\/api\/auth\/phone\/start$/, (b) => {
   const phone = normPhone(b.phone);
   const code = six();
@@ -202,7 +261,7 @@ on('POST', /^\/api\/auth\/role$/, (b) => {
 
 on('GET', /^\/api\/me$/, () => {
   const a = actor(); const u = userById(a.userId); const r = rolesOf(a.userId);
-  return { user: { id: u.id, display_name: u.name, needs_onboarding: !u.onboarded },
+  return { user: { id: u.id, display_name: u.name, needs_onboarding: !u.onboarded, needs_password_change: D.session.method === 'password_default' },
     identities: { phone: u.phone ? { masked: maskPhone(u.phone), verified: u.verified !== false } : null, google: null },
     roles: r.roles, active_role: a.role, permissions: a.perms, store: { name: D.store.name, support_phone: D.store.settings.support_phone }, csrf_token: D.session.csrf };
 });
@@ -526,6 +585,7 @@ window.fetch = async (input, init = {}) => {
       const mt = url.pathname.match(re);
       if (m === method && mt) {
         if (method !== 'GET' && !url.pathname.startsWith('/api/auth/phone') && !url.pathname.startsWith('/api/demo') && D.session && headers['x-csrf-token'] !== D.session.csrf) fail('FORBIDDEN', 'Yêu cầu không hợp lệ. Tải lại trang và thử lại.');
+        if (D.session?.method === 'password_default' && !['/api/me', '/api/me/password', '/api/auth/logout', '/api/auth/config', '/api/demo/switch', '/api/demo/reset'].includes(url.pathname)) fail('PASSWORD_CHANGE_REQUIRED');
         const r = await fn(body, q, mt, headers);
         save();
         const status = r?._status || 200;

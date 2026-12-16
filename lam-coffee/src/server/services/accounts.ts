@@ -6,7 +6,7 @@ import { AppError } from '../errors.js';
 import { audit } from './audit.js';
 
 export type Provider = 'phone' | 'google';
-export interface IdentityClaim { provider: Provider; subject: string; email?: string | null; name?: string | null }
+export interface IdentityClaim { provider: Provider; subject: string; email?: string | null; name?: string | null; verified?: boolean }
 
 /** Đảm bảo user có đúng một wallet và một thẻ hiện hành trong cửa hàng. Idempotent. */
 export async function ensureWallet(c: Tx, userId: string, storeId: string): Promise<{ walletId: string; cardId: string }> {
@@ -67,15 +67,15 @@ export async function loginWithIdentity(db: pg.Pool, storeId: string, claim: Ide
     if (found.rows[0]) {
       if (found.rows[0].status !== 'active') throw new AppError('FORBIDDEN', 'Tài khoản đã bị vô hiệu hóa. Vui lòng liên hệ quầy.');
       userId = found.rows[0].user_id;
-      await c.query('UPDATE auth_identities SET verified_at=COALESCE(verified_at, now()), email=COALESCE($2, email) WHERE id=$1', [found.rows[0].id, claim.email ?? null]);
+      if (claim.verified !== false) await c.query('UPDATE auth_identities SET verified_at=COALESCE(verified_at, now()), email=COALESCE($2, email) WHERE id=$1', [found.rows[0].id, claim.email ?? null]);
     } else {
       const name = (claim.name || '').trim().slice(0, 80) || 'Thành viên LAM';
       const u = await c.query('INSERT INTO users(display_name) VALUES ($1) RETURNING id', [name]);
       userId = u.rows[0].id;
       isNew = true;
       await c.query(
-        'INSERT INTO auth_identities(user_id, provider, subject, email, verified_at) VALUES ($1,$2,$3,$4, now())',
-        [userId, claim.provider, claim.subject, claim.email ?? null],
+        'INSERT INTO auth_identities(user_id, provider, subject, email, verified_at) VALUES ($1,$2,$3,$4, CASE WHEN $5 THEN now() END)',
+        [userId, claim.provider, claim.subject, claim.email ?? null, claim.verified !== false],
       );
       await audit(c, { storeId, actorUserId: userId, action: 'user.registered', targetType: 'user', targetId: userId, requestId: meta.requestId, ip: meta.ip, metadata: { provider: claim.provider } });
     }
@@ -117,5 +117,5 @@ export async function grantedRoles(c: pg.Pool | Tx, userId: string, storeId: str
   return { roles, permissions };
 }
 
-export const ALL_STAFF_PERMISSIONS = ['pos.debit', 'pos.topup', 'pos.lookup', 'pos.history_all'];
-export const DEFAULT_STAFF_PERMISSIONS = ['pos.debit', 'pos.topup', 'pos.lookup'];
+export const ALL_STAFF_PERMISSIONS = ['pos.debit', 'pos.topup', 'pos.lookup', 'pos.member_create', 'pos.history_all'];
+export const DEFAULT_STAFF_PERMISSIONS = ['pos.debit', 'pos.topup', 'pos.lookup', 'pos.member_create'];

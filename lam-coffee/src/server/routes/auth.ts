@@ -7,19 +7,25 @@ import { createSession, revokeSession, COOKIE } from '../auth/sessions.js';
 import { linkIdentity, loginWithIdentity, grantedRoles, type IdentityClaim } from '../services/accounts.js';
 import { googleCallback, googleDevMockCallback, googleEnabled, googleStart } from '../auth/google.js';
 import { audit } from '../services/audit.js';
+import { getStore } from '../services/store.js';
 import { body, need, setSessionCookie } from './util.js';
 
 const REAUTH_WINDOW_MS = 15 * 60_000;
 
 export function registerAuthRoutes(app: FastifyInstance, ctx: Ctx) {
-  app.get('/api/auth/config', async () => ({
+  app.get('/api/auth/config', async () => {
+    const store = await getStore(ctx.db, ctx.storeId);
+    return {
+    store_name: store.name, support_phone: store.settings.support_phone,
     google: !!googleEnabled(ctx), google_mode: googleEnabled(ctx) || null,
     otp_provider: ctx.otp.name, env: ctx.cfg.env, dev: ctx.cfg.env !== 'production',
-  }));
+    password_login: true, otp_login: ctx.cfg.otpLogin,
+  };
+  });
 
   async function finishLogin(req: FastifyRequest, reply: FastifyReply, claim: IdentityClaim) {
     const { userId, isNew } = await loginWithIdentity(ctx.db, ctx.storeId, claim, { requestId: req.id, ip: req.ip });
-    const { token, maxAgeSec } = await createSession(ctx.db, ctx.cfg, ctx.storeId, userId, { ip: req.ip, ua: req.headers['user-agent'] });
+    const { token, maxAgeSec } = await createSession(ctx.db, ctx.cfg, ctx.storeId, userId, { ip: req.ip, ua: req.headers['user-agent'], method: claim.provider === 'google' ? 'google' : 'otp' });
     setSessionCookie(ctx, reply, token, maxAgeSec);
     await audit(ctx.db, { storeId: ctx.storeId, actorUserId: userId, action: 'auth.login', requestId: req.id, ip: req.ip, metadata: { provider: claim.provider } });
     return { userId, isNew };

@@ -7,13 +7,17 @@ import { test, expect, devices, type Browser, type BrowserContext, type Page } f
 const SHOTS = 'e2e/screenshots/';
 const PHONES = { owner: '0901000001', staff: '0901000002', customer: '0901230128', locked: '0981230131' };
 
+/** Trang chủ -> Đăng nhập (SĐT + mật khẩu mặc định = SĐT) -> bắt đổi mật khẩu -> vào app. */
 async function loginUI(page: Page, phone: string) {
   await page.goto('/');
+  await page.getByText('Ba bước là xong.').waitFor();
+  await page.click('.lhead [data-action=goLogin]');
   await page.fill('#phone', phone);
-  await page.click('button[type=submit]');
-  const code = (await page.locator('[data-testid=dev-otp]').textContent())!.trim();
-  await page.fill('#otp', code);
-  await page.click('button[type=submit]');
+  await page.fill('#password', phone);
+  await page.click('form[data-form=pwLogin] button[type=submit]');
+  await page.fill('#newpw', 'LamE2e#' + phone.slice(-4));
+  await page.fill('#newpw2', 'LamE2e#' + phone.slice(-4));
+  await page.click('form[data-form=forcePw] button[type=submit]');
   await page.waitForSelector('.shell');
 }
 
@@ -253,9 +257,11 @@ test.describe.serial('Luồng nghiệp vụ LAM COFFEE', () => {
   test('T02/T21 qua UI: đăng xuất xong không vào lại được trang quầy', async () => {
     await staff.page.click('.mobilebar [data-nav="/pos/profile"]');
     await staff.page.click('.main [data-action=logout]');
-    await expect(staff.page).toHaveURL(/\/login$/);
+    await expect(staff.page.getByText('Ba bước là xong.')).toBeVisible(); // về Trang chủ
     await staff.page.goto('/pos');
-    await expect(staff.page).toHaveURL(/\/login$/);
+    await expect(staff.page.getByText('Ba bước là xong.')).toBeVisible();
+    await expect(staff.page).toHaveURL(/\/$/);
+    await expect(staff.page.locator('.shell')).toHaveCount(0);
     const r = await staff.page.request.get('/api/pos/history');
     expect(r.status()).toBe(401);
   });

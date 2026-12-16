@@ -55,7 +55,16 @@ export class TwilioVerifyOtp implements OtpProvider {
   }
 }
 
+/** OTP tắt (đăng nhập bằng mật khẩu): mọi yêu cầu gửi mã bị từ chối. */
+export class DisabledOtp implements OtpProvider {
+  name = 'disabled';
+  managesCode = true;
+  async send(): Promise<void> { throw new AppError('NOT_CONFIGURED', 'Đăng nhập bằng mã OTP chưa được bật.'); }
+  async check() { return false; }
+}
+
 export function createOtpProvider(cfg: Config): OtpProvider {
   if (cfg.otpProvider === 'twilio_verify') return new TwilioVerifyOtp(cfg.twilio);
+  if (cfg.env === 'production') return new DisabledOtp();
   return new DevConsoleOtp(cfg.env);
 }

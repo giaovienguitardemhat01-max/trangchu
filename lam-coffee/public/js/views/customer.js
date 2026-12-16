@@ -102,8 +102,8 @@ export function customerView() {
     <div class="lineitem"><span>Google</span><b>${ids.google ? esc(ids.google.masked) : 'Chưa liên kết'}</b></div>
     <div class="lineitem"><span>Mã thẻ</span><b class="cardcode">${esc(w.card.code)}</b></div>
     <div class="lineitem"><span>Trạng thái thẻ</span>${w.card.status === 'active' ? '<span class="chip">Hoạt động</span>' : '<span class="chip bad">Đã khóa</span>'}</div>
-    <div class="actions section">${!ids.phone ? '<button class="btn ghost" data-action="linkPhone">Liên kết số điện thoại</button>' : ''}${!ids.google && S.config?.google ? '<a class="btn ghost" href="/api/auth/google/start?purpose=link">Liên kết Google</a>' : ''}</div>
-    <p class="sub">Liên kết yêu cầu xác thực phương thức mới. Muốn đổi số điện thoại hoặc tài khoản trùng, vui lòng liên hệ quầy.</p></div>
+    <div class="actions section"><button class="btn alt" data-action="changePw">Đổi mật khẩu</button>${!ids.phone && S.config?.otp_login ? '<button class="btn ghost" data-action="linkPhone">Liên kết số điện thoại</button>' : ''}${!ids.google && S.config?.google ? '<a class="btn ghost" href="/api/auth/google/start?purpose=link">Liên kết Google</a>' : ''}</div>
+    <p class="sub">Quên mật khẩu: bấm "Quên mật khẩu?" ở màn đăng nhập, quán sẽ đặt lại về số điện thoại. Muốn đổi số điện thoại, vui lòng liên hệ quầy.</p></div>
     <div class="panel"><h2>Bảo mật & hỗ trợ</h2><p class="sub">Phát hiện giao dịch bất thường hoặc mất điện thoại? Liên hệ quầy để khóa thẻ — số dư được giữ nguyên.${S.me.store?.support_phone ? ' Hotline: <b>' + esc(S.me.store.support_phone) + '</b>.' : ''}</p>
     ${roles.length > 1 ? `<h3 class="section">Chuyển ngữ cảnh làm việc</h3><p class="sub">Chỉ hiện các vai trò chủ quán đã cấp cho bạn.</p><div class="actions">${roles.filter((r) => r !== 'customer').map((r) => `<button class="btn alt" data-action="switchRole" data-role="${r}">${r === 'owner' ? 'Chủ cửa hàng' : 'Quầy / nhân viên'}</button>`).join('')}</div>` : ''}
     <button class="btn ghost full section" data-action="showTerms">Điều khoản & chính sách</button>

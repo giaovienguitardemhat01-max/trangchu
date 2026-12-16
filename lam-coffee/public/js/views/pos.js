@@ -54,6 +54,7 @@ function identifyPanel(isLookup) {
   return `<div class="panel identify"><div class="headrow"><h2>${isLookup ? 'Tra cứu bằng QR hoặc mã thẻ' : 'Bước 1 · Nhận diện thẻ'}</h2><span class="chip">${esc(S.me.store?.name || 'Quầy LAM')}</span></div>
     <div class="scan" id="scanbox"><div><div class="scanframe">${icon('qr', 52)}</div><p style="margin-top:9px">Bấm “Mở camera” rồi đưa mã QR vào khung</p></div></div>
     ${p.camError ? `<div class="notice error" role="alert">${esc(p.camError)}</div>` : ''}
+    ${can('pos.member_create') ? '<button class="btn alt full section" data-action="newMemberPos">+ Tạo thẻ khách mới</button>' : ''}
     <div class="actions section"><button class="btn" data-action="startCam" id="camBtn">${icon('camera', 20)} Mở camera</button>${S.config?.dev ? `<button class="btn alt" data-action="pasteQr">${S.config.demo ? 'Quét mã khách (demo)' : 'Dán mã QR (dev)'}</button>` : ''}</div>
     <form data-form="lookup" novalidate autocomplete="off"><div class="field"><label for="lookup">Hoặc nhập mã thẻ</label><input id="lookup" name="card_code" placeholder="LCxxxxxxxx" autocapitalize="characters" spellcheck="false" required></div>
     <div class="field"><label for="shortcode">Mã xác nhận 6 số trên màn hình khách <small>(bắt buộc nếu trừ tiền)</small></label><input id="shortcode" name="short_code" inputmode="numeric" maxlength="7" placeholder="123 456"></div>
@@ -110,13 +111,13 @@ export function posView() {
       <div class="lineitem"><span>Số điện thoại</span><b>${esc(me.identities.phone?.masked || 'Chưa liên kết')}</b></div><div class="lineitem"><span>Google</span><b>${esc(me.identities.google?.masked || 'Chưa liên kết')}</b></div>
       <div class="lineitem"><span>Quyền được cấp</span><span class="badgegroup">${perms().map((x) => `<span class="chip">${esc(PERM_LABEL[x] || x)}</span>`).join('')}</span></div></div>
       <div class="panel"><h2>Ngữ cảnh làm việc</h2><p class="sub">Bạn có thể chuyển sang ví khách hàng của chính mình.</p><div class="actions section">${me.roles.filter((r) => r !== me.active_role).map((r) => `<button class="btn alt" data-action="switchRole" data-role="${r}">${r === 'customer' ? 'Thẻ của tôi (khách hàng)' : r === 'owner' ? 'Chủ cửa hàng' : 'Quầy'}</button>`).join('')}</div>
-      <p class="sub section">Không dùng chung tài khoản nhân viên. Đăng xuất khi hết ca.</p><button class="btn ghost full section" data-action="logout">Đăng xuất</button></div></div>`;
+      <p class="sub section">Không dùng chung tài khoản nhân viên. Đăng xuất khi hết ca.</p><button class="btn alt full section" data-action="changePw">Đổi mật khẩu</button><button class="btn ghost full section" data-action="logout">Đăng xuất</button></div></div>`;
   }
   const isLookup = S.path === '/pos/lookup';
   return `<div class="grid${p.checkout || p.receipt ? ' hasco' : ''}">${identifyPanel(isLookup)}${txPanel(isLookup)}</div>`;
 }
 
-export const PERM_LABEL = { 'pos.debit': 'Trừ tiền', 'pos.topup': 'Nạp tiền', 'pos.lookup': 'Tra cứu thẻ', 'pos.history_all': 'Xem mọi giao dịch' };
+export const PERM_LABEL = { 'pos.debit': 'Thanh toán (trừ tiền)', 'pos.topup': 'Nạp tiền', 'pos.lookup': 'Tra cứu thẻ', 'pos.member_create': 'Tạo thẻ khách mới', 'pos.history_all': 'Xem mọi giao dịch' };
 
 // ---------- Nhận diện ----------
 function setCheckout(c) {
@@ -288,4 +289,21 @@ actions.posTxDetail = (el) => {
     ${t.payment_method ? `<div class="lineitem"><span>Phương thức</span><b>${esc(methodLabel(t.payment_method))}</b></div>` : ''}
     <div class="lineitem"><span>Thực hiện</span><b>${esc(t.actor_name)}</b></div><div class="lineitem"><span>Thời gian</span><b>${dt(t.created_at)}</b></div>
     ${t.note ? `<p class="sub">${esc(t.note)}</p>` : ''}<div class="notice">Cần hoàn tiền? Báo chủ cửa hàng kèm mã ${esc(t.code)}.</div>`);
+};
+
+// ---------- Quầy tạo thẻ khách mới ----------
+actions.newMemberPos = () => openModal('Tạo thẻ khách mới', `<form data-form="newMemberPos" novalidate>
+  <div class="field"><label for="pmname">Tên khách</label><input id="pmname" name="display_name" maxlength="60" autocomplete="off" required placeholder="Ví dụ: Minh Anh"></div>
+  <div class="field"><label for="pmphone">Số điện thoại</label><input id="pmphone" name="phone" type="tel" inputmode="tel" autocomplete="off" required placeholder="090 123 4567"></div>
+  <div class="notice">Thẻ mới có số dư 0 đ. Khách đăng nhập bằng <b>số điện thoại</b>, mật khẩu ban đầu cũng là <b>số điện thoại</b> (hệ thống bắt khách đổi ở lần đầu).</div>
+  <button class="btn full" type="submit">Tạo thẻ</button></form>`);
+forms.newMemberPos = async (f) => {
+  await busy(f.querySelector('button[type=submit]'), async () => {
+    try {
+      const c = await post('/api/pos/members', { display_name: field(f, 'display_name'), phone: field(f, 'phone') });
+      closeModal();
+      setCheckout(c);
+      toast('Đã tạo thẻ ' + c.card.code + '. Có thể nạp tiền ngay.');
+    } catch (e) { toast(e.message, 'error'); }
+  });
 };

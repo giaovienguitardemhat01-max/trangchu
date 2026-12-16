@@ -6,7 +6,7 @@ import { issueQr, qrStatus } from '../services/qr.js';
 import { body, need, query } from './util.js';
 
 export function registerCustomerRoutes(app: FastifyInstance, ctx: Ctx) {
-  app.get('/api/me', async (req) => getMe(ctx, need(req), req.session!.csrf_token));
+  app.get('/api/me', async (req) => getMe(ctx, need(req), req.session!.csrf_token, req.session!.auth_method));
   app.post('/api/me/onboarding', async (req) => completeOnboarding(ctx, need(req), body(req)));
   app.get('/api/me/wallet', async (req) => getWallet(ctx, need(req)));
   app.get('/api/me/transactions', async (req) => {

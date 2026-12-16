@@ -16,6 +16,7 @@ export interface Config {
   qrTtlSeconds: number;
   checkoutTtlSeconds: number;
   secureCookies: boolean;
+  otpLogin: boolean;
 }
 
 function num(v: string | undefined, d: number): number {
@@ -48,6 +49,7 @@ export function loadConfig(overrides: Partial<Config> = {}): Config {
     qrTtlSeconds: 60,
     checkoutTtlSeconds: 300,
     secureCookies: env === 'production',
+    otpLogin: process.env.LOGIN_OTP === 'true',
     ...overrides,
   };
   assertSafe(cfg);
@@ -58,7 +60,7 @@ export function loadConfig(overrides: Partial<Config> = {}): Config {
 export function assertSafe(cfg: Config): void {
   if (!cfg.databaseUrl) throw new Error('Thiếu DATABASE_URL');
   if (cfg.env !== 'production') return;
-  if (cfg.otpProvider === 'dev_console') throw new Error('OTP_PROVIDER=dev_console bị cấm ở production');
+  if (cfg.otpLogin && cfg.otpProvider === 'dev_console') throw new Error('OTP_PROVIDER=dev_console bị cấm ở production');
   if (cfg.google.mode === 'dev_mock') throw new Error('GOOGLE_MODE=dev_mock bị cấm ở production');
   if (!cfg.publicUrl.startsWith('https://')) throw new Error('PUBLIC_URL phải là HTTPS ở production');
   if (cfg.otpProvider === 'twilio_verify' && (!cfg.twilio.accountSid || !cfg.twilio.authToken || !cfg.twilio.serviceSid)) {
