@@ -109,3 +109,6 @@ button.lineitem{border-bottom:1px solid var(--line)}
 
 .summary .money{white-space:nowrap}
 @media(max-width:760px){.hasco .identify{display:none}.summary .money{font-size:21px!important}}
+
+.demobar{display:flex;gap:6px;align-items:center;justify-content:center;flex-wrap:wrap;padding:6px 10px;background:#f3e7d8;font-size:12px}
+.demobar .btn{min-height:36px;padding:7px 12px;font-size:12px}

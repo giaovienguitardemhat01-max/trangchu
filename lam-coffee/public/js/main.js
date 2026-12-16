@@ -59,7 +59,10 @@ function shell(sec, content) {
 
 function banners() {
   let h = '';
-  if (S.config?.dev) h += '<div class="demo">MÔI TRƯỜNG PHÁT TRIỂN • DỮ LIỆU DEMO • KHÔNG GIAO DỊCH TIỀN THẬT</div>';
+  if (S.config?.demo) {
+    h += '<div class="demo">BẢN DEMO • DỮ LIỆU GIẢ LẬP TRONG TRÌNH DUYỆT • KHÔNG GIAO DỊCH TIỀN THẬT</div>';
+    h += `<div class="demobar"><span>Vào nhanh:</span>${[['0901230128', 'Khách'], ['0901000002', 'Quầy'], ['0901000001', 'Chủ quán']].map(([ph, t]) => `<button class="btn alt" data-action="demoSwitch" data-phone="${ph}">${t}</button>`).join('')}<button class="link" data-action="demoReset">Đặt lại dữ liệu</button></div>`;
+  } else if (S.config?.dev) h += '<div class="demo">MÔI TRƯỜNG PHÁT TRIỂN • DỮ LIỆU DEMO • KHÔNG GIAO DỊCH TIỀN THẬT</div>';
   if (!S.online) h += '<div class="offline" role="alert">Mất kết nối mạng. Không thể thanh toán, nạp tiền hoặc hiện mã QR khi offline.</div>';
   return h;
 }
@@ -127,6 +130,13 @@ export async function switchRole(role) {
   S.data = {};
   go(HOME[role], { replace: true });
 }
+// Chỉ bản demo tĩnh (config.demo do API giả lập trả về; server thật không bao giờ bật).
+actions.demoSwitch = async (el) => {
+  try { await post('/api/demo/switch', { phone: el.dataset.phone }); await loadMe(); S.data = {}; go('/', { replace: true }); }
+  catch (e) { toast(e.message, 'error'); }
+};
+actions.demoReset = async () => { await post('/api/demo/reset'); S.me = null; S.data = {}; go('/login', { replace: true }); toast('Đã đặt lại dữ liệu demo.'); };
+
 hooks.refresh = refresh;
 hooks.loadMe = loadMe;
 hooks.switchRole = switchRole;

@@ -17,7 +17,8 @@
     "seed": "tsx scripts/seed.ts",
     "owner:bootstrap": "tsx scripts/bootstrap-owner.ts",
     "test": "vitest run",
-    "test:e2e": "playwright test --trace off"
+    "test:e2e": "playwright test --trace off",
+    "build:demo": "node demo/build.mjs"
   },
   "dependencies": {
     "@fastify/cookie": "^11.1.5",
@@ -38,6 +39,7 @@
     "@types/node": "^26.6.12",
     "@types/pg": "^8.23.1",
     "@types/qrcode": "^1.5.6",
+    "esbuild": "^0.28.2",
     "eslint": "^10.17.0",
     "globals": "^17.15.0",
     "tsx": "^4.23.16",

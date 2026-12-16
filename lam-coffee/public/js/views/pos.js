@@ -54,7 +54,7 @@ function identifyPanel(isLookup) {
   return `<div class="panel identify"><div class="headrow"><h2>${isLookup ? 'Tra cứu bằng QR hoặc mã thẻ' : 'Bước 1 · Nhận diện thẻ'}</h2><span class="chip">${esc(S.me.store?.name || 'Quầy LAM')}</span></div>
     <div class="scan" id="scanbox"><div><div class="scanframe">${icon('qr', 52)}</div><p style="margin-top:9px">Bấm “Mở camera” rồi đưa mã QR vào khung</p></div></div>
     ${p.camError ? `<div class="notice error" role="alert">${esc(p.camError)}</div>` : ''}
-    <div class="actions section"><button class="btn" data-action="startCam" id="camBtn">${icon('camera', 20)} Mở camera</button>${S.config?.dev ? '<button class="btn alt" data-action="pasteQr">Dán mã QR (dev)</button>' : ''}</div>
+    <div class="actions section"><button class="btn" data-action="startCam" id="camBtn">${icon('camera', 20)} Mở camera</button>${S.config?.dev ? `<button class="btn alt" data-action="pasteQr">${S.config.demo ? 'Quét mã khách (demo)' : 'Dán mã QR (dev)'}</button>` : ''}</div>
     <form data-form="lookup" novalidate autocomplete="off"><div class="field"><label for="lookup">Hoặc nhập mã thẻ</label><input id="lookup" name="card_code" placeholder="LCxxxxxxxx" autocapitalize="characters" spellcheck="false" required></div>
     <div class="field"><label for="shortcode">Mã xác nhận 6 số trên màn hình khách <small>(bắt buộc nếu trừ tiền)</small></label><input id="shortcode" name="short_code" inputmode="numeric" maxlength="7" placeholder="123 456"></div>
     <button class="btn ghost full" type="submit">Tra cứu</button></form>
@@ -152,7 +152,7 @@ actions.startCam = async (el) => {
   } finally { el.disabled = false; }
 };
 actions.stopCam = () => { stopCamera(); render(); };
-actions.pasteQr = () => openModal('Dán nội dung QR (chỉ môi trường dev)', `<form data-form="pasteQr"><div class="field"><label for="qrtext">Nội dung mã QR</label><input id="qrtext" name="qr" placeholder="LAM1.xxxxx" required></div><button class="btn full">Xác minh mã</button></form>`);
+actions.pasteQr = () => openModal('Dán nội dung QR (chỉ môi trường dev)', `<form data-form="pasteQr"><div class="field"><label for="qrtext">Nội dung mã QR</label><input id="qrtext" name="qr" placeholder="LAM1.xxxxx" value="${esc(window.__lamDemoLastQr || '')}" required></div>${window.__lamDemoLastQr ? '<div class="notice">Bản demo: đã điền sẵn mã QR mới nhất của khách (thay cho việc quét bằng camera).</div>' : ''}<button class="btn full">Xác minh mã</button></form>`);
 forms.pasteQr = async (f) => { const t = field(f, 'qr'); closeModal(); await scanPayload(t); };
 
 forms.lookup = async (f) => {

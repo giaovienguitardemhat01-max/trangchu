@@ -87,6 +87,23 @@ Luồng: Authorization Code + PKCE (S256) + state + nonce, xác minh `id_token` 
 - Không có API/URL nào tạo chủ cửa hàng. Người vận hành chạy `npm run owner:bootstrap -- --phone 09xxxxxxxx` trên máy chủ; người đó đăng nhập OTP để kích hoạt.
 - Nhân viên: chủ vào **Cài đặt → Mời nhân viên** bằng SĐT hoặc email Google, chọn quyền (trừ tiền / nạp tiền / tra cứu / xem mọi giao dịch). Thu hồi quyền sẽ đăng xuất mọi phiên của người đó.
 
+## Bản demo tĩnh (Vercel) — dùng thử không cần máy chủ
+
+`demo-dist/` là bản demo dùng **đúng giao diện thật**, nhưng máy chủ được giả lập trong trình duyệt (`demo/mock-api.js`), dữ liệu lưu trong trình duyệt của máy đang dùng. Chỉ để duyệt giao diện và quy trình — **không** nhận tiền thật, không có SMS/Google thật. Thanh "Vào nhanh" cho phép đổi vai trò Khách / Quầy / Chủ quán trên cùng một máy; nút "Quét mã khách (demo)" điền sẵn mã QR mới nhất thay cho camera (mã QR quét từ máy khác sẽ không có trong dữ liệu của máy này).
+
+Build lại sau khi sửa giao diện:
+
+```bash
+npm run build:demo
+```
+
+Đưa lên Vercel (không cần build trên Vercel):
+1. vercel.com → **Add New… → Project** → Import repository GitHub này.
+2. **Root Directory**: `lam-coffee/demo-dist` · **Framework Preset**: Other · để trống Build Command / Output Directory.
+3. Deploy. Nếu code chưa nằm trên nhánh mặc định của repo: Settings → Git → **Production Branch** đổi thành nhánh chứa `lam-coffee/`, rồi Redeploy.
+
+Bản đầy đủ (máy chủ + PostgreSQL) cần thêm database online (Neon/Supabase…), SMS OTP thật và chỉnh để chạy dạng serverless hoặc chạy trên một máy chủ Node thường — xem mục Triển khai.
+
 ## Triển khai (gợi ý tiết kiệm chi phí)
 Một tiến trình Node + một PostgreSQL có backup tự động là đủ cho một cửa hàng. Ví dụ: một VPS nhỏ (Node + Postgres + Caddy/Nginx cấp HTTPS tự động) hoặc PaaS có Postgres managed. Chọn theo ngân sách; **không giả định gói miễn phí đủ cho production** (cần backup, uptime, log).
 

@@ -1,0 +1,551 @@
+// API GIẢ LẬP cho bản demo tĩnh (Vercel/static hosting). Chạy hoàn toàn trong trình duyệt,
+// dữ liệu lưu localStorage của chính máy đó. KHÔNG dùng cho tiền thật. Quy tắc nghiệp vụ mô phỏng
+// theo server thật (src/server/services/*) để duyệt giao diện và quy trình.
+import QRCode from 'qrcode';
+
+const KEY = 'lam-demo-v1';
+const TZ = 'Asia/Ho_Chi_Minh';
+const QR_TTL = 120;
+const MSG = {
+  INSUFFICIENT_BALANCE: [409, 'Số dư không đủ để thanh toán.'], CARD_LOCKED: [409, 'Thẻ đang bị khóa. Không thể giao dịch.'],
+  QR_EXPIRED: [410, 'Mã QR đã hết hạn. Nhờ khách mở mã mới.'], QR_INVALID: [400, 'Mã QR không thuộc hệ thống LAM hoặc đã được sử dụng.'],
+  CHECKOUT_CONSUMED: [409, 'Phiên quét này đã được dùng. Vui lòng quét lại mã của khách.'], CHECKOUT_EXPIRED: [410, 'Phiên quét đã hết hạn. Vui lòng quét lại mã của khách.'],
+  AMOUNT_INVALID: [400, 'Số tiền không hợp lệ. Nhập số nguyên dương (VNĐ).'], FORBIDDEN: [403, 'Bạn không có quyền thực hiện thao tác này.'],
+  IDEMPOTENCY_CONFLICT: [409, 'Mã yêu cầu đã dùng cho một giao dịch khác.'], AUTH_REQUIRED: [401, 'Vui lòng đăng nhập.'], NOT_FOUND: [404, 'Không tìm thấy dữ liệu.'],
+  VALIDATION: [400, 'Dữ liệu không hợp lệ.'], RATE_LIMITED: [429, 'Bạn thao tác quá nhanh. Vui lòng thử lại sau.'], OTP_INVALID: [400, 'Mã OTP không đúng.'],
+  OTP_EXPIRED: [410, 'Mã OTP đã hết hạn. Vui lòng gửi lại mã.'], IDENTITY_CONFLICT: [409, 'Phương thức đăng nhập này đã gắn với tài khoản khác. Vui lòng liên hệ quầy.'],
+  ALREADY_REFUNDED: [409, 'Giao dịch này đã được hoàn tiền.'], NOT_REFUNDABLE: [400, 'Chỉ hoàn được giao dịch trừ tiền đã thành công.'],
+  VERIFICATION_REQUIRED: [403, 'Cần mã xác nhận 6 số trên màn hình QR của khách để trừ tiền.'], LIMIT_EXCEEDED: [400, 'Số tiền vượt hạn mức đã cấu hình.'],
+  REQUEST_NOT_PENDING: [409, 'Yêu cầu nạp không còn ở trạng thái chờ.'], NOT_CONFIGURED: [501, 'Tính năng không có trong bản demo.'],
+};
+class E extends Error { constructor(code, msg) { super(msg || MSG[code][1]); this.code = code; this.status = MSG[code][0]; } }
+const fail = (c, m) => { throw new E(c, m); };
+
+const uid = () => crypto.randomUUID();
+const rnd = (n) => { const a = new Uint8Array(n); crypto.getRandomValues(a); return a; };
+const token = () => btoa(String.fromCharCode(...rnd(18))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
+const six = () => String(new Uint32Array(rnd(4).buffer)[0] % 1_000_000).padStart(6, '0');
+const AL = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
+const cardCode = () => 'LC' + Array.from(rnd(8), (b) => AL[b % AL.length]).join('');
+const now = () => new Date().toISOString();
+const localDay = (d) => new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(new Date(d));
+const maskPhone = (p) => (p ? '0' + p.slice(3, 5) + '•••' + p.slice(-4) : null);
+const maskEmail = (e) => { if (!e) return null; const [u, d] = e.split('@'); return (u.length <= 2 ? u[0] + '•' : u.slice(0, 2) + '•••') + '@' + d; };
+const PERMS_ALL = ['pos.debit', 'pos.topup', 'pos.lookup', 'pos.history_all'];
+
+function normPhone(v) {
+  let s = String(v || '').replace(/[\s.\-()]/g, '');
+  if (s.startsWith('+84')) s = s.slice(3); else if (s.startsWith('84') && s.length === 11) s = s.slice(2); else if (s.startsWith('0')) s = s.slice(1);
+  if (!/^[35789]\d{8}$/.test(s)) fail('VALIDATION', 'Số điện thoại không hợp lệ.');
+  return '+84' + s;
+}
+function parseAmount(v) {
+  let n;
+  if (typeof v === 'number') n = v; else if (typeof v === 'string' && /^\d{1,12}$/.test(v.trim())) n = Number(v); else fail('AMOUNT_INVALID');
+  if (!Number.isSafeInteger(n) || n <= 0 || n > 100_000_000) fail('AMOUNT_INVALID');
+  return n;
+}
+
+// ---------------- Trạng thái ----------------
+let D;
+function save() { try { localStorage.setItem(KEY, JSON.stringify(D)); } catch { /* bộ nhớ không khả dụng: chỉ giữ trong phiên */ } }
+function load() {
+  try { const s = localStorage.getItem(KEY); if (s) { D = JSON.parse(s); return; } } catch { /* bỏ qua */ }
+  seed();
+}
+
+function addUser(name, phone, role, perms) {
+  const u = { id: uid(), name, phone, email: null, onboarded: true, created: now(), verified: true };
+  D.users.push(u);
+  const w = { id: uid(), userId: u.id, balance: 0, created: now() };
+  D.wallets.push(w);
+  D.cards.push({ id: uid(), walletId: w.id, code: cardCode(), status: 'active', reason: null });
+  if (role) D.members.push({ id: uid(), userId: u.id, role, perms: perms || [], status: 'active' });
+  return u;
+}
+function seed() {
+  D = { users: [], wallets: [], cards: [], members: [], invites: [], qrs: [], checkouts: [], topups: [], txs: [], audit: [], otps: {}, session: null, txSeq: 1000,
+    store: { name: 'LAM COFFEE', settings: { topup_min: null, topup_max: null, debit_max: null, support_phone: null } } };
+  const owner = addUser('Chủ LAM', '+84901000001', 'owner');
+  const staff = addUser('Quản lý quầy', '+84901000002', 'staff', ['pos.debit', 'pos.topup', 'pos.lookup']);
+  const ma = addUser('Minh Anh', '+84901230128');
+  const hn = addUser('Hoàng Nam', '+84911230129');
+  const gh = addUser('Gia Hân', '+84981230131');
+  const ago = (d, h) => new Date(Date.now() - d * 86400_000 - h * 3600_000).toISOString();
+  const w = (u) => D.wallets.find((x) => x.userId === u.id);
+  postTx({ wallet: w(ma), actor: staff.id, kind: 'TOPUP', amount: 500000, method: 'cash', note: 'Nạp tại quầy', at: ago(4, 2) });
+  postTx({ wallet: w(ma), actor: staff.id, kind: 'DEBIT', amount: 105000, note: 'Hóa đơn tại quầy', at: ago(3, 5) });
+  postTx({ wallet: w(hn), actor: staff.id, kind: 'TOPUP', amount: 200000, method: 'bank_transfer_verified', note: 'Nạp tại quầy', at: ago(2, 3) });
+  postTx({ wallet: w(hn), actor: owner.id, kind: 'DEBIT', amount: 75000, note: 'Hóa đơn tại quầy', at: ago(1, 4) });
+  postTx({ wallet: w(ma), actor: staff.id, kind: 'DEBIT', amount: 45000, note: 'Hóa đơn cà phê', at: ago(0, 1) });
+  const ghCard = D.cards.find((c) => c.walletId === w(gh).id);
+  ghCard.status = 'locked'; ghCard.reason = 'Thẻ demo đang khóa';
+  save();
+}
+
+const cardOfWallet = (wid) => D.cards.find((c) => c.walletId === wid && (c.status === 'active' || c.status === 'locked'));
+const walletOfUser = (id) => D.wallets.find((w) => w.userId === id);
+const userById = (id) => D.users.find((u) => u.id === id);
+function audit(action, actor, extra = {}) { D.audit.push({ id: D.audit.length + 1, action, actor, created_at: now(), ...extra }); }
+
+function postTx({ wallet, actor, kind, amount, method = null, note = null, reason = null, original = null, key = null, hash = null, topup = null, checkout = null, ref = null, at }) {
+  const before = wallet.balance;
+  const after = kind === 'DEBIT' ? before - amount : before + amount;
+  if (after < 0) fail('INSUFFICIENT_BALANCE');
+  const card = cardOfWallet(wallet.id);
+  const t = { id: uid(), code: 'GD' + String(++D.txSeq).padStart(6, '0'), wallet_id: wallet.id, card_code: card?.code, actor, kind, amount, balance_before: before, balance_after: after,
+    payment_method: method, external_reference: ref, note, reason, original_tx_id: original, key, hash, topup_request_id: topup, checkout_id: checkout, created_at: at || now(), status: 'posted' };
+  wallet.balance = after;
+  D.txs.push(t);
+  audit('tx.' + kind.toLowerCase(), actor, { target_type: 'transaction', metadata: { code: t.code, amount } });
+  return t;
+}
+function receipt(t) {
+  if (!t) return null;
+  const w = D.wallets.find((x) => x.id === t.wallet_id);
+  const orig = t.original_tx_id ? D.txs.find((x) => x.id === t.original_tx_id) : null;
+  const ref = D.txs.find((x) => x.original_tx_id === t.id && x.kind === 'REFUND');
+  return { id: t.id, code: t.code, kind: t.kind, amount: t.amount, balance_before: t.balance_before, balance_after: t.balance_after, status: 'posted',
+    payment_method: t.payment_method, external_reference: t.external_reference, note: t.note, reason: t.reason, created_at: t.created_at, card_code: t.card_code,
+    actor_name: userById(t.actor)?.name, customer_name: userById(w.userId)?.name, original_code: orig?.code || null, refund_code: ref?.code || null };
+}
+
+// ---------------- Phiên ----------------
+function rolesOf(userId) {
+  const m = D.members.find((x) => x.userId === userId && x.status === 'active');
+  return { roles: m ? ['customer', m.role] : ['customer'], perms: m ? (m.role === 'owner' ? PERMS_ALL : m.perms) : [] };
+}
+function login(userId) {
+  const { roles } = rolesOf(userId);
+  D.session = { userId, role: roles.includes('owner') ? 'owner' : roles.includes('staff') ? 'staff' : 'customer', csrf: token(), created: Date.now() };
+  audit('auth.login', userId);
+}
+function actor() {
+  const s = D.session;
+  if (!s) fail('AUTH_REQUIRED');
+  const { roles, perms } = rolesOf(s.userId);
+  const role = roles.includes(s.role) ? s.role : 'customer';
+  return { userId: s.userId, role, perms: role === 'customer' ? [] : perms };
+}
+const needOwner = (a) => { if (a.role !== 'owner') fail('FORBIDDEN'); };
+const needPerm = (a, p) => { if ((a.role !== 'staff' && a.role !== 'owner') || !a.perms.includes(p)) fail('FORBIDDEN'); };
+function loginWithPhone(phone) {
+  let u = D.users.find((x) => x.phone === phone);
+  let isNew = false;
+  if (!u) {
+    u = { id: uid(), name: 'Thành viên LAM', phone, email: null, onboarded: false, created: now(), verified: true };
+    D.users.push(u);
+    const w = { id: uid(), userId: u.id, balance: 0, created: now() };
+    D.wallets.push(w);
+    D.cards.push({ id: uid(), walletId: w.id, code: cardCode(), status: 'active', reason: null });
+    isNew = true;
+  }
+  u.verified = true;
+  const inv = D.invites.find((i) => i.status === 'pending' && i.provider === 'phone' && i.value === phone);
+  if (inv && !D.members.some((m) => m.userId === u.id && m.role === 'owner')) {
+    const m = D.members.find((x) => x.userId === u.id);
+    if (m) Object.assign(m, { perms: inv.perms, status: 'active' }); else D.members.push({ id: uid(), userId: u.id, role: 'staff', perms: inv.perms, status: 'active' });
+    inv.status = 'accepted';
+  }
+  login(u.id);
+  return isNew;
+}
+
+// ---------------- Khoảng thời gian báo cáo ----------------
+function range(q) {
+  const today = localDay(Date.now());
+  if (q.from && q.to) return { from: q.from, to: q.to };
+  const back = (d) => localDay(Date.now() - d * 86400_000);
+  return q.range === 'week' ? { from: back(6), to: today } : q.range === 'month' ? { from: today.slice(0, 8) + '01', to: today } : q.range === 'all' ? { from: '2020-01-01', to: today } : { from: today, to: today };
+}
+const inRange = (iso, r) => { const d = localDay(iso); return d >= r.from && d <= r.to; };
+const sum = (arr, k) => arr.filter((t) => t.kind === k).reduce((a, t) => a + t.amount, 0);
+
+// ---------------- Định tuyến ----------------
+const R = [];
+const on = (m, re, fn) => R.push([m, re, fn]);
+
+on('GET', /^\/api\/auth\/config$/, () => ({ google: false, google_mode: null, otp_provider: 'dev_console', env: 'demo', dev: true, demo: true }));
+on('POST', /^\/api\/auth\/phone\/start$/, (b) => {
+  const phone = normPhone(b.phone);
+  const code = six();
+  D.otps[phone] = { code, id: uid(), exp: Date.now() + 300_000 };
+  if (b.purpose === 'link') actor();
+  return { challenge_id: D.otps[phone].id, expires_in: 300, resend_after: 15 };
+});
+on('GET', /^\/api\/dev\/otp$/, (_b, q) => ({ code: D.otps[q.phone]?.code || null }));
+on('POST', /^\/api\/auth\/phone\/verify$/, (b) => {
+  const e = Object.entries(D.otps).find(([, o]) => o.id === b.challenge_id);
+  if (!e) fail('OTP_INVALID');
+  const [phone, o] = e;
+  if (o.exp < Date.now()) fail('OTP_EXPIRED');
+  if (o.code !== String(b.code)) fail('OTP_INVALID');
+  delete D.otps[phone];
+  if (b.purpose === 'link') {
+    const a = actor();
+    const other = D.users.find((u) => u.phone === phone);
+    if (other && other.id !== a.userId) fail('IDENTITY_CONFLICT');
+    userById(a.userId).phone = phone;
+    return { linked: true };
+  }
+  return { ok: true, is_new: loginWithPhone(phone) };
+});
+on('POST', /^\/api\/demo\/switch$/, (b) => { loginWithPhone(normPhone(b.phone)); return { ok: true }; });
+on('POST', /^\/api\/demo\/reset$/, () => { seed(); return { ok: true }; });
+on('POST', /^\/api\/auth\/logout$/, () => { D.session = null; return { ok: true }; });
+on('POST', /^\/api\/auth\/role$/, (b) => {
+  const a = actor();
+  if (!rolesOf(a.userId).roles.includes(b.role)) fail('FORBIDDEN');
+  D.session.role = b.role;
+  return { active_role: b.role };
+});
+
+on('GET', /^\/api\/me$/, () => {
+  const a = actor(); const u = userById(a.userId); const r = rolesOf(a.userId);
+  return { user: { id: u.id, display_name: u.name, needs_onboarding: !u.onboarded },
+    identities: { phone: u.phone ? { masked: maskPhone(u.phone), verified: u.verified !== false } : null, google: null },
+    roles: r.roles, active_role: a.role, permissions: a.perms, store: { name: D.store.name, support_phone: D.store.settings.support_phone }, csrf_token: D.session.csrf };
+});
+on('POST', /^\/api\/me\/onboarding$/, (b) => {
+  const a = actor(); const n = String(b.display_name || '').trim();
+  if (!n || n.length > 60) fail('VALIDATION', 'Tên hiển thị từ 1–60 ký tự.');
+  if (b.accept_terms !== true) fail('VALIDATION', 'Vui lòng đồng ý điều khoản sử dụng.');
+  Object.assign(userById(a.userId), { name: n, onboarded: true });
+  return { ok: true };
+});
+function expireTopups(wid) { for (const t of D.topups) if (t.wallet_id === wid && t.status === 'pending' && Date.parse(t.expires_at) < Date.now()) t.status = 'expired'; }
+on('GET', /^\/api\/me\/wallet$/, () => {
+  const a = actor(); const w = walletOfUser(a.userId); const c = cardOfWallet(w.id); expireTopups(w.id);
+  const tx = D.txs.filter((t) => t.wallet_id === w.id).sort((x, y) => y.created_at.localeCompare(x.created_at));
+  return { balance: w.balance, card: { code: c.code, status: c.status }, recent: tx.slice(0, 5).map(receipt),
+    pending_topups: D.topups.filter((t) => t.wallet_id === w.id && t.status === 'pending').map(({ id, amount, created_at, expires_at }) => ({ id, amount, created_at, expires_at })) };
+});
+on('GET', /^\/api\/me\/transactions$/, (_b, q) => {
+  const a = actor(); const w = walletOfUser(a.userId);
+  let tx = D.txs.filter((t) => t.wallet_id === w.id && (!q.kind || t.kind === q.kind)).sort((x, y) => y.created_at.localeCompare(x.created_at));
+  const page = Number(q.page) || 1; const total = tx.length; tx = tx.slice((page - 1) * 20, page * 20);
+  return { page, total, items: tx.map(receipt) };
+});
+on('POST', /^\/api\/me\/card\/qr$/, async () => {
+  const a = actor(); const c = cardOfWallet(walletOfUser(a.userId).id);
+  if (c.status !== 'active') fail('CARD_LOCKED');
+  for (const q of D.qrs) if (q.cardId === c.id && !q.consumed && q.exp > Date.now()) q.exp = Date.now();
+  const q = { id: uid(), cardId: c.id, token: token(), short: six(), exp: Date.now() + QR_TTL * 1000, consumed: false };
+  D.qrs.push(q);
+  const payload = 'LAM1.' + q.token;
+  window.__lamDemoLastQr = payload;
+  const svg = await QRCode.toString(payload, { type: 'svg', errorCorrectionLevel: 'M', margin: 2 });
+  return { id: q.id, payload, svg, short_code: q.short, card_code: c.code, expires_at: new Date(q.exp).toISOString(), ttl: QR_TTL };
+});
+on('GET', /^\/api\/me\/card\/qr\/([\w-]+)$/, (_b, _q, m) => {
+  const q = D.qrs.find((x) => x.id === m[1]); if (!q) fail('NOT_FOUND');
+  return { status: q.consumed ? 'scanned' : q.exp < Date.now() ? 'expired' : 'active' };
+});
+on('POST', /^\/api\/me\/topup-requests$/, (b) => {
+  const a = actor(); const amount = parseAmount(b.amount); const w = walletOfUser(a.userId); const c = cardOfWallet(w.id);
+  if (c.status !== 'active') fail('CARD_LOCKED');
+  const s = D.store.settings;
+  if ((s.topup_min && amount < s.topup_min) || (s.topup_max && amount > s.topup_max)) fail('LIMIT_EXCEEDED');
+  expireTopups(w.id);
+  if (D.topups.filter((t) => t.wallet_id === w.id && t.status === 'pending').length >= 3) fail('RATE_LIMITED', 'Bạn đang có 3 yêu cầu chờ xác nhận. Vui lòng hủy bớt.');
+  const t = { id: uid(), wallet_id: w.id, amount, status: 'pending', created_at: now(), expires_at: new Date(Date.now() + 86400_000).toISOString() };
+  D.topups.push(t);
+  return { ...t, card_code: c.code };
+});
+on('POST', /^\/api\/me\/topup-requests\/([\w-]+)\/cancel$/, (_b, _q, m) => {
+  const a = actor(); const t = D.topups.find((x) => x.id === m[1] && x.wallet_id === walletOfUser(a.userId).id && x.status === 'pending');
+  if (!t) fail('REQUEST_NOT_PENDING'); t.status = 'cancelled'; return { ok: true };
+});
+
+// ---- Quầy ----
+function coView(a, co) {
+  const card = D.cards.find((c) => c.id === co.cardId); const w = D.wallets.find((x) => x.id === card.walletId); const u = userById(w.userId);
+  expireTopups(w.id);
+  return { checkout_id: co.id, method: co.method, debit_allowed: co.debit, expires_at: new Date(co.exp).toISOString(), consumed: !!co.consumed,
+    card: { code: card.code, status: card.status }, customer: { display_name: u.name, phone_masked: maskPhone(u.phone) }, balance: w.balance,
+    pending_topups: D.topups.filter((t) => t.wallet_id === w.id && t.status === 'pending').map(({ id, amount, created_at }) => ({ id, amount, created_at })) };
+}
+function newCheckout(a, cardId, method) {
+  const co = { id: uid(), staff: a.userId, cardId, method, debit: method !== 'manual', exp: Date.now() + 300_000, consumed: false };
+  D.checkouts.push(co); return co;
+}
+on('POST', /^\/api\/pos\/scan$/, (b) => {
+  const a = actor();
+  if (!a.perms.some((p) => ['pos.debit', 'pos.topup', 'pos.lookup'].includes(p))) fail('FORBIDDEN');
+  const p = String(b.payload || '');
+  if (!p.startsWith('LAM1.')) fail('QR_INVALID');
+  const q = D.qrs.find((x) => x.token === p.slice(5));
+  if (!q || q.consumed) fail('QR_INVALID');
+  if (q.exp < Date.now()) fail('QR_EXPIRED');
+  q.consumed = true;
+  audit('pos.scan', a.userId);
+  return coView(a, newCheckout(a, q.cardId, 'qr'));
+});
+on('POST', /^\/api\/pos\/lookup$/, (b) => {
+  const a = actor(); needPerm(a, 'pos.lookup');
+  const code = String(b.card_code || '').trim().toUpperCase().replace(/\s/g, '');
+  const card = D.cards.find((c) => c.code === code && c.status !== 'replaced');
+  if (!card) fail('NOT_FOUND', 'Không tìm thấy thẻ. Kiểm tra lại mã.');
+  let method = 'manual';
+  if (b.short_code) {
+    const q = D.qrs.filter((x) => x.cardId === card.id && !x.consumed && x.exp > Date.now()).pop();
+    if (!q || q.short !== String(b.short_code).trim()) { audit('pos.manual_code_failed', a.userId); fail('QR_INVALID', 'Mã xác nhận không đúng hoặc đã hết hạn. Nhờ khách mở lại màn hình QR.'); }
+    q.consumed = true; method = 'manual_verified';
+  }
+  audit('pos.lookup', a.userId);
+  return coView(a, newCheckout(a, card.id, method));
+});
+on('GET', /^\/api\/pos\/checkouts\/([\w-]+)$/, (_b, _q, m) => {
+  const a = actor(); const co = D.checkouts.find((x) => x.id === m[1] && x.staff === a.userId); if (!co) fail('NOT_FOUND'); return coView(a, co);
+});
+function checkCommit(a, b) {
+  if (b.kind !== 'DEBIT' && b.kind !== 'TOPUP') fail('VALIDATION', 'Loại giao dịch không hợp lệ.');
+  needPerm(a, b.kind === 'DEBIT' ? 'pos.debit' : 'pos.topup');
+  const amount = parseAmount(b.amount);
+  const co = D.checkouts.find((x) => x.id === b.checkout_id && x.staff === a.userId);
+  if (!co) fail('NOT_FOUND');
+  if (co.consumed) fail('CHECKOUT_CONSUMED');
+  if (co.exp < Date.now()) fail('CHECKOUT_EXPIRED');
+  const card = D.cards.find((c) => c.id === co.cardId);
+  if (card.status !== 'active') fail('CARD_LOCKED');
+  if (b.kind === 'DEBIT' && !co.debit) fail('VERIFICATION_REQUIRED');
+  const s = D.store.settings;
+  if (b.kind === 'DEBIT' && s.debit_max && amount > s.debit_max) fail('LIMIT_EXCEEDED');
+  if (b.kind === 'TOPUP' && ((s.topup_max && amount > s.topup_max) || (s.topup_min && amount < s.topup_min))) fail('LIMIT_EXCEEDED');
+  if (b.kind === 'TOPUP' && !['cash', 'bank_transfer_verified'].includes(b.payment_method)) fail('VALIDATION', 'Chọn phương thức nhận tiền.');
+  const w = D.wallets.find((x) => x.id === card.walletId);
+  const after = b.kind === 'DEBIT' ? w.balance - amount : w.balance + amount;
+  if (after < 0) fail('INSUFFICIENT_BALANCE');
+  return { co, w, amount, after };
+}
+on('POST', /^\/api\/pos\/transactions\/preview$/, (b) => {
+  const { w, amount, after } = checkCommit(actor(), b);
+  return { kind: b.kind, amount, balance_before: w.balance, balance_after: after };
+});
+on('POST', /^\/api\/pos\/transactions$/, (b, _q, _m, h) => {
+  const a = actor(); const key = h['idempotency-key'];
+  if (!key || !/^[A-Za-z0-9_-]{16,80}$/.test(key)) fail('VALIDATION', 'Thiếu hoặc sai Idempotency-Key.');
+  const hash = JSON.stringify([b.checkout_id, b.kind, b.amount, b.payment_method || null, b.topup_request_id || null, b.external_reference || null, b.note || null]);
+  const prev = D.txs.find((t) => t.actor === a.userId && t.key === key);
+  if (prev) { if (prev.hash !== hash) fail('IDEMPOTENCY_CONFLICT'); return { receipt: receipt(prev), replayed: true, _status: 200 }; }
+  const { co, w, amount } = checkCommit(a, b);
+  let req = null;
+  if (b.topup_request_id) {
+    req = D.topups.find((t) => t.id === b.topup_request_id && t.wallet_id === w.id);
+    if (!req) fail('NOT_FOUND');
+    if (req.status !== 'pending') fail('REQUEST_NOT_PENDING');
+    if (req.amount !== amount) fail('VALIDATION', 'Số tiền không khớp yêu cầu nạp của khách.');
+  }
+  const t = postTx({ wallet: w, actor: a.userId, kind: b.kind, amount, method: b.payment_method || null, note: b.note || null, ref: b.external_reference || null, key, hash, topup: req?.id, checkout: co.id });
+  co.consumed = true;
+  if (req) { req.status = 'confirmed'; req.confirmed_tx_id = t.id; }
+  return { receipt: receipt(t), replayed: false, _status: 201 };
+});
+on('GET', /^\/api\/transactions\/by-request\/([\w-]+)$/, (_b, _q, m) => {
+  const a = actor(); const t = D.txs.find((x) => x.actor === a.userId && x.key === m[1]);
+  return t ? { status: 'posted', receipt: receipt(t) } : { status: 'not_found' };
+});
+on('GET', /^\/api\/pos\/history$/, (_b, q) => {
+  const a = actor(); if (a.role === 'customer') fail('FORBIDDEN');
+  const all = a.perms.includes('pos.history_all');
+  let tx = D.txs.filter((t) => (all || t.actor === a.userId) && (!q.kind || t.kind === q.kind)).sort((x, y) => y.created_at.localeCompare(x.created_at));
+  const page = Number(q.page) || 1; const total = tx.length; tx = tx.slice((page - 1) * 30, page * 30);
+  return { scope: all ? 'store' : 'mine', page, total, items: tx.map(receipt) };
+});
+
+// ---- Chủ quán ----
+on('GET', /^\/api\/admin\/dashboard$/, (_b, q) => {
+  const a = actor(); needOwner(a);
+  const r = range(q); const tx = D.txs.filter((t) => inRange(t.created_at, r));
+  const days = []; const end = new Date(r.to + 'T12:00:00+07:00');
+  let start = new Date(r.from + 'T12:00:00+07:00'); if (end - start > 30 * 86400_000) start = new Date(end - 30 * 86400_000);
+  for (let d = start; d <= end; d = new Date(d.getTime() + 86400_000)) {
+    const day = localDay(d); const dt = D.txs.filter((t) => localDay(t.created_at) === day);
+    days.push({ day, topup: sum(dt, 'TOPUP'), debit: sum(dt, 'DEBIT'), refund: sum(dt, 'REFUND') });
+  }
+  const debit = sum(tx, 'DEBIT'), refund = sum(tx, 'REFUND');
+  return { range: r, kpi: { topup: sum(tx, 'TOPUP'), debit, refund, net_usage: debit - refund, tx_count: tx.length, total_balance: D.wallets.reduce((s, w) => s + w.balance, 0),
+    members: D.wallets.length, new_members: D.wallets.filter((w) => inRange(w.created, r)).length },
+    series: days, latest: [...D.txs].sort((x, y) => y.created_at.localeCompare(x.created_at)).slice(0, 6).map(receipt) };
+});
+function memberRow(w) {
+  const u = userById(w.userId); const c = cardOfWallet(w.id);
+  return { card_id: c.id, card_code: c.code, status: c.status, balance: w.balance, joined_at: w.created, display_name: u.name, phone_masked: maskPhone(u.phone), email_masked: maskEmail(u.email) };
+}
+on('GET', /^\/api\/admin\/members$/, (_b, q) => {
+  needOwner(actor());
+  const term = (q.q || '').trim().toLowerCase(); const digits = term.replace(/\D/g, '');
+  let list = D.wallets.map(memberRow).filter((m) => (!term || m.card_code.toLowerCase().includes(term) || m.display_name.toLowerCase().includes(term) ||
+    (digits.length >= 3 && (userById(D.wallets.find((w) => cardOfWallet(w.id)?.id === m.card_id).userId).phone || '').includes(digits.replace(/^0/, '')))) && (!q.status || m.status === q.status));
+  list = list.reverse();
+  const page = Number(q.page) || 1;
+  return { page, total: list.length, items: list.slice((page - 1) * 25, page * 25) };
+});
+on('POST', /^\/api\/admin\/members$/, (b) => {
+  const a = actor(); needOwner(a);
+  const name = String(b.display_name || '').trim(); if (!name) fail('VALIDATION', 'Nhập tên thành viên (tối đa 60 ký tự).');
+  const phone = normPhone(b.phone);
+  if (D.users.some((u) => u.phone === phone)) fail('IDENTITY_CONFLICT', 'Số điện thoại đã có tài khoản.');
+  const u = addUser(name, phone); u.verified = false;
+  audit('member.created', a.userId);
+  return { card_id: cardOfWallet(walletOfUser(u.id).id).id };
+});
+on('GET', /^\/api\/admin\/members\/([\w-]+)$/, (_b, _q, m) => {
+  needOwner(actor());
+  const c = D.cards.find((x) => x.id === m[1]); if (!c) fail('NOT_FOUND');
+  const w = D.wallets.find((x) => x.id === c.walletId); const u = userById(w.userId);
+  return { card_id: c.id, card_code: c.code, status: c.status, status_reason: c.reason, balance: w.balance, joined_at: w.created, display_name: u.name,
+    phone_masked: maskPhone(u.phone), phone_verified: u.verified !== false, email_masked: null,
+    transactions: D.txs.filter((t) => t.wallet_id === w.id).sort((x, y) => y.created_at.localeCompare(x.created_at)).map(receipt),
+    replaced_cards: D.cards.filter((x) => x.walletId === w.id && x.status === 'replaced').map((x) => ({ public_code: x.code })) };
+});
+on('PATCH', /^\/api\/admin\/cards\/([\w-]+)\/status$/, (b, _q, m) => {
+  const a = actor(); needOwner(a);
+  const c = D.cards.find((x) => x.id === m[1] && x.status !== 'replaced'); if (!c) fail('NOT_FOUND');
+  if (!['active', 'locked'].includes(b.status)) fail('VALIDATION');
+  const reason = String(b.reason || '').trim(); if (!reason) fail('VALIDATION', 'Cần nhập lý do.');
+  c.status = b.status; c.reason = reason;
+  if (b.status === 'locked') for (const q of D.qrs) if (q.cardId === c.id) q.exp = Math.min(q.exp, Date.now());
+  audit(b.status === 'locked' ? 'card.locked' : 'card.unlocked', a.userId, { metadata: { reason } });
+  return { card_id: c.id, status: c.status };
+});
+on('POST', /^\/api\/admin\/cards\/([\w-]+)\/replace$/, (b, _q, m) => {
+  const a = actor(); needOwner(a);
+  const c = D.cards.find((x) => x.id === m[1] && x.status !== 'replaced'); if (!c) fail('NOT_FOUND');
+  const reason = String(b.reason || '').trim(); if (!reason) fail('VALIDATION', 'Cần nhập lý do.');
+  const nc = { id: uid(), walletId: c.walletId, code: cardCode(), status: c.status, reason: c.status === 'locked' ? reason : null };
+  c.status = 'replaced'; c.reason = reason; D.cards.push(nc);
+  audit('card.replaced', a.userId, { metadata: { reason } });
+  return { card_id: nc.id };
+});
+function txFilter(q) {
+  const r = range({ range: q.range || 'all', from: q.from, to: q.to });
+  return { r, list: D.txs.filter((t) => inRange(t.created_at, r) && (!q.kind || t.kind === q.kind) && (!q.card || (t.card_code || '').startsWith(q.card.toUpperCase())))
+    .sort((x, y) => y.created_at.localeCompare(x.created_at)) };
+}
+on('GET', /^\/api\/admin\/transactions$/, (_b, q) => {
+  needOwner(actor());
+  const { r, list } = txFilter(q); const page = Number(q.page) || 1;
+  return { range: r, page, total: list.length, items: list.slice((page - 1) * 30, page * 30).map((t) => ({ ...receipt(t), refunded: D.txs.some((x) => x.original_tx_id === t.id) })) };
+});
+on('GET', /^\/api\/admin\/transactions\/([\w-]+)$/, (_b, _q, m) => { needOwner(actor()); const t = D.txs.find((x) => x.id === m[1]); if (!t) fail('NOT_FOUND'); return receipt(t); });
+on('POST', /^\/api\/admin\/transactions\/([\w-]+)\/refund$/, (b, _q, m, h) => {
+  const a = actor(); needOwner(a);
+  const key = h['idempotency-key']; const reason = String(b.reason || '').trim();
+  if (reason.length < 3) fail('VALIDATION', 'Cần nhập lý do hoàn tiền.');
+  const hash = JSON.stringify(['refund', m[1], reason]);
+  const prev = D.txs.find((t) => t.actor === a.userId && t.key === key);
+  if (prev) { if (prev.hash !== hash) fail('IDEMPOTENCY_CONFLICT'); return { receipt: receipt(prev), replayed: true }; }
+  const o = D.txs.find((x) => x.id === m[1]); if (!o) fail('NOT_FOUND');
+  if (o.kind !== 'DEBIT') fail('NOT_REFUNDABLE');
+  if (D.txs.some((x) => x.original_tx_id === o.id)) fail('ALREADY_REFUNDED');
+  const t = postTx({ wallet: D.wallets.find((w) => w.id === o.wallet_id), actor: a.userId, kind: 'REFUND', amount: o.amount, reason, original: o.id, note: 'Hoàn ' + o.code, key, hash });
+  return { receipt: receipt(t), replayed: false, _status: 201 };
+});
+on('GET', /^\/api\/admin\/reports\/reconciliation$/, (_b, q) => {
+  needOwner(actor());
+  const r = range(q);
+  const before = D.txs.filter((t) => localDay(t.created_at) < r.from); const inP = D.txs.filter((t) => inRange(t.created_at, r));
+  const delta = (arr) => arr.reduce((s, t) => s + (t.kind === 'DEBIT' ? -t.amount : t.amount), 0);
+  const opening = delta(before); const closing = opening + delta(inP);
+  const topup = sum(inP, 'TOPUP'), debit = sum(inP, 'DEBIT'), refund = sum(inP, 'REFUND');
+  const expected = opening + topup - debit + refund;
+  const wallets = D.wallets.reduce((s, w) => s + w.balance, 0); const ledger = delta(D.txs);
+  const byActor = {};
+  for (const t of inP) {
+    const k = t.actor; const x = (byActor[k] ||= { actor_name: userById(k)?.name, topup_cash: 0, topup_bank: 0, debit: 0, refund: 0, tx_count: 0 });
+    x.tx_count++; if (t.kind === 'TOPUP') x[t.payment_method === 'cash' ? 'topup_cash' : 'topup_bank'] += t.amount; else x[t.kind === 'DEBIT' ? 'debit' : 'refund'] += t.amount;
+  }
+  return { range: r, opening, topup, topup_cash: inP.filter((t) => t.kind === 'TOPUP' && t.payment_method === 'cash').reduce((s, t) => s + t.amount, 0),
+    topup_bank: inP.filter((t) => t.kind === 'TOPUP' && t.payment_method !== 'cash').reduce((s, t) => s + t.amount, 0), debit, refund,
+    expected_closing: expected, closing_ledger: closing, period_discrepancy: closing - expected, wallets_total_now: wallets, ledger_total_now: ledger,
+    wallet_ledger_discrepancy: wallets - ledger, closing_vs_wallets_discrepancy: r.to >= localDay(Date.now()) ? wallets - expected : null,
+    locked_balance: D.wallets.filter((w) => cardOfWallet(w.id)?.status === 'locked').reduce((s, w) => s + w.balance, 0), mismatched_wallets: 0,
+    by_staff: Object.values(byActor), pending_topups: D.topups.filter((t) => t.status === 'pending').map((t) => { const w = D.wallets.find((x) => x.id === t.wallet_id); return { ...t, card_code: cardOfWallet(w.id).code, display_name: userById(w.userId).name }; }) };
+});
+on('GET', /^\/api\/admin\/staff$/, () => {
+  const a = actor(); needOwner(a);
+  return { members: D.members.map((m) => { const u = userById(m.userId); return { id: m.id, user_id: u.id, role: m.role, permissions: m.role === 'owner' ? PERMS_ALL : m.perms, status: m.status, display_name: u.name, phone_masked: maskPhone(u.phone), email_masked: null, is_self: u.id === a.userId }; }),
+    invitations: D.invites.filter((i) => i.status === 'pending').map((i) => ({ id: i.id, provider: i.provider, identity_value: i.provider === 'phone' ? maskPhone(i.value) : maskEmail(i.value), display_name: i.name, permissions: i.perms, created_at: i.created_at, expires_at: i.expires_at })),
+    available_permissions: PERMS_ALL };
+});
+on('POST', /^\/api\/admin\/staff\/invitations$/, (b) => {
+  const a = actor(); needOwner(a);
+  const raw = String(b.identity || '').trim();
+  const perms = (Array.isArray(b.permissions) ? b.permissions : []).filter((p) => PERMS_ALL.includes(p));
+  if (!perms.length) fail('VALIDATION', 'Chọn ít nhất một quyền.');
+  if (raw.includes('@')) fail('NOT_CONFIGURED', 'Bản demo chỉ mời bằng số điện thoại.');
+  const phone = normPhone(raw);
+  const u = D.users.find((x) => x.phone === phone && x.verified !== false);
+  if (u) {
+    const m = D.members.find((x) => x.userId === u.id);
+    if (m?.role === 'owner') fail('VALIDATION', 'Tài khoản này là chủ cửa hàng.');
+    if (m) Object.assign(m, { perms, status: 'active' }); else D.members.push({ id: uid(), userId: u.id, role: 'staff', perms, status: 'active' });
+    audit('staff.granted', a.userId); return { status: 'granted' };
+  }
+  D.invites.push({ id: uid(), provider: 'phone', value: phone, name: String(b.display_name || '').trim() || null, perms, status: 'pending', created_at: now(), expires_at: new Date(Date.now() + 7 * 86400_000).toISOString() });
+  audit('staff.invited', a.userId); return { status: 'invited' };
+});
+on('POST', /^\/api\/admin\/staff\/invitations\/([\w-]+)\/cancel$/, (_b, _q, m) => { needOwner(actor()); const i = D.invites.find((x) => x.id === m[1]); if (!i) fail('NOT_FOUND'); i.status = 'cancelled'; return { ok: true }; });
+on('PATCH', /^\/api\/admin\/staff\/([\w-]+)$/, (b, _q, m) => {
+  const a = actor(); needOwner(a);
+  const mem = D.members.find((x) => x.id === m[1]); if (!mem) fail('NOT_FOUND');
+  if (mem.role === 'owner') fail('FORBIDDEN', 'Không thay đổi quyền chủ cửa hàng tại đây.');
+  if (Array.isArray(b.permissions)) { const p = b.permissions.filter((x) => PERMS_ALL.includes(x)); if (!p.length) fail('VALIDATION', 'Chọn ít nhất một quyền.'); mem.perms = p; }
+  if (b.status === 'revoked' || b.status === 'active') mem.status = b.status;
+  audit(mem.status === 'revoked' ? 'staff.revoked' : 'staff.updated', a.userId);
+  return { id: mem.id, permissions: mem.perms, status: mem.status };
+});
+on('GET', /^\/api\/admin\/settings$/, () => { needOwner(actor()); return { name: D.store.name, timezone: TZ, settings: D.store.settings, policies: { online_topup: 'phase2', promotions: 'pending_approval', expiry: 'pending_approval', cash_refund: 'pending_approval' } }; });
+on('PATCH', /^\/api\/admin\/settings$/, (b) => {
+  const a = actor(); needOwner(a);
+  const lim = (v) => { if (v == null || v === '') return null; const n = Number(v); if (!Number.isSafeInteger(n) || n <= 0) fail('VALIDATION', 'Hạn mức phải là số nguyên dương VNĐ.'); return n; };
+  const s = D.store.settings;
+  Object.assign(s, { topup_min: lim(b.topup_min), topup_max: lim(b.topup_max), debit_max: lim(b.debit_max), support_phone: String(b.support_phone || '').trim() || null });
+  if (b.name && String(b.name).trim()) D.store.name = String(b.name).trim().slice(0, 60);
+  audit('settings.updated', a.userId);
+  return { name: D.store.name, timezone: TZ, settings: s, policies: { online_topup: 'phase2', promotions: 'pending_approval', expiry: 'pending_approval', cash_refund: 'pending_approval' } };
+});
+on('GET', /^\/api\/admin\/audit$/, () => { needOwner(actor()); return { page: 1, items: [...D.audit].reverse().slice(0, 50).map((x) => ({ ...x, actor_name: userById(x.actor)?.name || 'Hệ thống' })) }; });
+
+// ---------------- Chặn fetch ----------------
+load();
+const realFetch = window.fetch.bind(window);
+window.fetch = async (input, init = {}) => {
+  const url = new URL(typeof input === 'string' ? input : input.url, location.href);
+  if (!url.pathname.startsWith('/api/')) return realFetch(input, init);
+  const method = (init.method || 'GET').toUpperCase();
+  const headers = Object.fromEntries(Object.entries(init.headers || {}).map(([k, v]) => [k.toLowerCase(), v]));
+  const body = init.body ? JSON.parse(init.body) : {};
+  const q = Object.fromEntries(url.searchParams);
+  await new Promise((r) => setTimeout(r, 120)); // mô phỏng độ trễ mạng
+  if (!navigator.onLine) throw new TypeError('Failed to fetch');
+  const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { 'Content-Type': 'application/json' } });
+  try {
+    for (const [m, re, fn] of R) {
+      const mt = url.pathname.match(re);
+      if (m === method && mt) {
+        if (method !== 'GET' && !url.pathname.startsWith('/api/auth/phone') && !url.pathname.startsWith('/api/demo') && D.session && headers['x-csrf-token'] !== D.session.csrf) fail('FORBIDDEN', 'Yêu cầu không hợp lệ. Tải lại trang và thử lại.');
+        const r = await fn(body, q, mt, headers);
+        save();
+        const status = r?._status || 200;
+        if (r && r._status) delete r._status;
+        return json(r, status);
+      }
+    }
+    if (url.pathname.endsWith('.csv')) fail('NOT_CONFIGURED', 'Bản demo không xuất CSV.');
+    fail('NOT_FOUND');
+  } catch (e) {
+    save();
+    if (e instanceof E) return json({ error: { code: e.code, message: e.message } }, e.status);
+    console.error(e);
+    return json({ error: { code: 'INTERNAL', message: 'Có lỗi hệ thống. Vui lòng thử lại.' } }, 500);
+  }
+  return json({}, 500);
+};
+
+// Liên kết tải CSV trong bản demo: chặn và báo.
+document.addEventListener('click', (e) => {
+  const a = e.target.closest('a[href^="/api/"]');
+  if (a) { e.preventDefault(); const t = document.getElementById('toast'); if (t) { t.textContent = 'Bản demo không xuất CSV / Google. Bản đầy đủ có chức năng này.'; t.style.display = 'block'; setTimeout(() => { t.style.display = 'none'; }, 3500); } }
+}, true);
