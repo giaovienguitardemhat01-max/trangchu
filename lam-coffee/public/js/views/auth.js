@@ -24,6 +24,21 @@ export function loginView() {
   const google = cfg.google
     ? `<a class="btn ghost full gbtn" href="/api/auth/google/start">${GOOGLE_G} Tiếp tục với Google${cfg.google_mode === 'dev_mock' ? ' (giả lập dev)' : ''}</a><p class="sub">Đăng nhập qua trang của Google. LAM không bao giờ hỏi mật khẩu Gmail của bạn.</p>`
     : '<button class="btn ghost full gbtn" disabled>' + GOOGLE_G + ' Google chưa được cấu hình</button><div class="notice">Chủ quán cần cấu hình Google OAuth trước khi bật phương thức này.</div>';
+  if (cfg.demo) {
+    return `<div class="login"><div class="loginleft">${brand()}<div><div class="eyebrow" style="color:#d9c291">LAM MEMBERSHIP</div><h1>${esc(BRAND.tagline)}</h1><p style="margin-top:14px;color:#f0e3d2">${esc(BRAND.intro)}</p></div>${card({ name: 'Thành viên LAM', code: 'LC••••••••', balance: null, status: 'active' })}</div>
+    <div class="loginright"><div class="loginbox"><span class="eyebrow">Bản demo</span><h1>Chọn vai trò để vào thử</h1><p class="muted">Không cần mã OTP. Dữ liệu giả lập, không giao dịch tiền thật.</p>
+    <div class="section" style="display:grid;gap:10px">
+      <button class="btn full" data-action="demoSwitch" data-phone="0901230128">Khách hàng · Minh Anh (350.000 đ)</button>
+      <button class="btn full" data-action="demoSwitch" data-phone="0901000002">Quản lý / nhân viên quầy</button>
+      <button class="btn full" data-action="demoSwitch" data-phone="0901000001">Chủ cửa hàng</button>
+      <button class="btn alt full" data-action="demoSwitch" data-phone="0981230131">Khách có thẻ bị khóa</button>
+    </div>
+    <div class="divider">hoặc vào bằng số điện thoại bất kỳ</div>
+    <form data-form="demoPhone" novalidate><div class="field"><label for="phone">Số điện thoại</label><input id="phone" name="phone" type="tel" inputmode="tel" placeholder="090 123 4567" required></div>
+    <div id="loginerr" role="alert">${l.error ? `<div class="notice error">${esc(l.error)}</div>` : ''}</div>
+    <button class="btn ghost full" type="submit">Vào thử (tạo khách mới nếu chưa có)</button></form>
+    <p class="sub section">Bản chính thức đăng nhập bằng mã OTP gửi qua SMS hoặc tài khoản Google.</p></div></div></div>`;
+  }
   return `<div class="login"><div class="loginleft">${brand()}<div><div class="eyebrow" style="color:#d9c291">LAM MEMBERSHIP</div><h1>${esc(BRAND.tagline)}</h1><p style="margin-top:14px;color:#f0e3d2">${esc(BRAND.intro)}</p></div>${card({ name: 'Thành viên LAM', code: 'LC••••••••', balance: null, status: 'active' })}</div>
   <div class="loginright"><div class="loginbox"><span class="eyebrow">Chào mừng bạn</span><h1>Đăng nhập thành viên</h1><p class="muted">Một tài khoản, một chiếc thẻ LAM.</p>
   <div class="tabs section" role="tablist"><button role="tab" aria-selected="${l.tab === 'phone'}" class="${l.tab === 'phone' ? 'active' : ''}" data-action="loginTab" data-tab="phone">Số điện thoại</button><button role="tab" aria-selected="${l.tab === 'google'}" class="${l.tab === 'google' ? 'active' : ''}" data-action="loginTab" data-tab="google">Google</button></div>
@@ -58,6 +73,14 @@ async function sendOtp(phone, purpose = 'login') {
   return { ...r, devCode };
 }
 const toE164 = (p) => { let s = p.replace(/[\s.\-()]/g, ''); if (s.startsWith('+84')) return s; if (s.startsWith('84') && s.length === 11) return '+' + s; if (s.startsWith('0')) s = s.slice(1); return '+84' + s; };
+
+forms.demoPhone = async (f) => {
+  const l = L();
+  await busy(f.querySelector('button[type=submit]'), async () => {
+    try { await post('/api/demo/switch', { phone: field(f, 'phone') }); S.data = {}; await hooks.loadMe(); go('/', { replace: true }); }
+    catch (e) { l.error = e.message; render(); }
+  });
+};
 
 forms.otpStart = async (f) => {
   const l = L();
