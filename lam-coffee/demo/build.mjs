@@ -12,7 +12,7 @@ const require = createRequire(import.meta.url);
 await rm(out, { recursive: true, force: true });
 await mkdir(path.join(out, 'js'), { recursive: true });
 await build({ entryPoints: [path.join(root, 'demo/entry.js')], bundle: true, minify: true, format: 'iife', target: 'es2020', outfile: path.join(out, 'js/app.js'), logLevel: 'warning' });
-for (const d of ['css', 'icons']) await cp(path.join(root, 'public', d), path.join(out, d), { recursive: true });
+for (const d of ['css', 'icons', 'fonts']) await cp(path.join(root, 'public', d), path.join(out, d), { recursive: true });
 for (const f of ['manifest.webmanifest', 'offline.html', 'sw.js']) await cp(path.join(root, 'public', f), path.join(out, f));
 await mkdir(path.join(out, 'vendor'), { recursive: true });
 await cp(require.resolve('jsqr/dist/jsQR.js'), path.join(out, 'vendor/jsQR.js'));
@@ -35,6 +35,7 @@ const css = (await Promise.all(['style.css', 'brand.css', 'app.css'].map((f) => 
 const js = (await readFile(path.join(out, 'js/app.js'), 'utf8')).replace(/<\/script/gi, '<\\/script');
 const single = html
   .replace(/<link rel="(manifest|icon|apple-touch-icon)"[^>]*>\n?/g, '')
+  .replace('<link rel="preload" href="/css/fonts.css" as="style">\n<link rel="stylesheet" href="/css/fonts.css">\n', '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>\n<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=Lora:wght@400;500;600&display=swap">\n')
   .replace(/<link rel="stylesheet" href="\/css\/style.css">\n<link rel="stylesheet" href="\/css\/brand.css">\n<link rel="stylesheet" href="\/css\/app.css">/, `<style>${css}</style>`)
   .replace('<script src="/js/app.js" defer></script>', '')
   .replace('<meta name="robots" content="noindex">', '<meta name="robots" content="noindex">\n<meta name="claude:search" content="Bản demo web app thẻ thành viên trả trước của quán cà phê: khách xem số dư và mở mã QR, quầy quét mã để trừ hoặc nạp tiền, chủ quán xem tổng quan, hoàn tiền và đối soát. Giao diện điện thoại tông nâu cà phê và kem, giống ví điện tử hoặc thẻ thành viên.">')

@@ -51,7 +51,7 @@ function evaluate() {
 
 function identifyPanel(isLookup) {
   const p = P();
-  return `<div class="panel identify"><div class="headrow"><h2>${isLookup ? 'Tra cứu bằng QR hoặc mã thẻ' : 'Bước 1 · Nhận diện thẻ'}</h2><span class="chip">${esc(S.me.store?.name || 'Quầy LAM')}</span></div>
+  return `<div class="panel identify"><div class="headrow"><h2>${isLookup ? 'Tra cứu bằng QR hoặc mã thẻ' : 'Bước 1 · Nhận diện thẻ'}</h2><span class="chip hide-m">${esc(S.me.store?.name || 'Quầy LAM')}</span></div>
     <div class="scan" id="scanbox"><div><div class="scanframe">${icon('qr', 52)}</div><p style="margin-top:9px">Bấm “Mở camera” rồi đưa mã QR vào khung</p></div></div>
     ${p.camError ? `<div class="notice error" role="alert">${esc(p.camError)}</div>` : ''}
     ${can('pos.member_create') ? '<button class="btn alt full section" data-action="newMemberPos">+ Tạo thẻ khách mới</button>' : ''}
@@ -101,7 +101,7 @@ export function posView() {
     const h = p.history;
     return `<div class="panel"><div class="headrow"><div><h2>Nhật ký giao dịch</h2><p class="sub">${h ? (h.scope === 'mine' ? 'Giao dịch do bạn thực hiện' : 'Toàn bộ cửa hàng') + ' · ' + h.total + ' giao dịch' : ''}</p></div>
       <select style="width:auto" aria-label="Lọc giao dịch" data-change="posHistKind"><option value="">Tất cả</option>${['TOPUP', 'DEBIT', 'REFUND'].map((k) => `<option value="${k}" ${p.histKind === k ? 'selected' : ''}>${kindLabel(k, true)}</option>`).join('')}</select></div>
-      ${!h ? '<div class="mainload"><div class="spinner"></div></div>' : h.items.length ? `<div class="tablewrap"><table><thead><tr><th>Mã GD / Thời gian</th><th>Thẻ</th><th>Loại</th><th>Số tiền</th><th class="hide-m">Trước → Sau</th><th class="hide-m">Thực hiện</th></tr></thead><tbody>
+      ${!h ? '<div class="mainload"><div class="spinner"></div></div>' : h.items.length ? `<div class="tablewrap"><table class="stack"><thead><tr><th>Mã GD / Thời gian</th><th>Thẻ</th><th>Loại</th><th>Số tiền</th><th class="hide-m">Trước → Sau</th><th class="hide-m">Thực hiện</th></tr></thead><tbody>
       ${h.items.map((t) => `<tr class="clickable" data-action="posTxDetail" data-id="${esc(t.id)}" tabindex="0"><td><b>${esc(t.code)}</b><br><small>${dt(t.created_at)}</small></td><td>${esc(t.card_code)}</td><td>${kindLabel(t.kind, true)}</td><td class="number">${money(t.amount)}</td><td class="hide-m">${money(t.balance_before)} → ${money(t.balance_after)}</td><td class="hide-m">${esc(t.actor_name)}</td></tr>`).join('')}</tbody></table></div>${pager(h.page, h.total, 30, 'posHistPage')}` : '<div class="empty">Chưa có giao dịch.</div>'}
       <div class="notice">Nhân viên không sửa/xóa/hoàn giao dịch. Cần hoàn tiền: báo chủ cửa hàng kèm mã GD.</div></div>`;
   }

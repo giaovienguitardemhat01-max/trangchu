@@ -123,7 +123,7 @@ button.lineitem{border-bottom:1px solid var(--line)}
 .lhead nav a{color:var(--ink);text-decoration:none;font-weight:600}
 .lhero{background:linear-gradient(145deg,#462818,#9b6237);color:#fff;padding:56px 0 64px}
 .lgrid{display:grid;grid-template-columns:1.1fr .9fr;gap:40px;align-items:center}
-.lhero h1{font-family:Georgia,serif;font-weight:400;font-size:clamp(34px,5vw,54px);line-height:1.08;margin:12px 0 14px;letter-spacing:-.5px}
+.lhero h1{font-family:var(--font-brand);font-weight:400;font-size:clamp(34px,5vw,54px);line-height:1.08;margin:12px 0 14px;letter-spacing:-.5px}
 .lhero p{color:#f0e3d2;font-size:16px;max-width:520px}
 .lhero .lsmall{font-size:13px;color:#e5d1b6;margin-top:12px}
 .lcard .card{max-width:400px;margin:auto;transform:rotate(-3deg);border:1px solid #c99b72}
@@ -143,8 +143,40 @@ button.lineitem{border-bottom:1px solid var(--line)}
 .lrole{display:flex;gap:14px;align-items:flex-start}.lrole svg{width:30px;height:30px;color:var(--coffee);flex:none}
 .lband{background:var(--coffee);color:#fff;padding:44px 0}
 .lband .lwrap{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}
-.lband h2{font-family:Georgia,serif;font-weight:400;font-size:clamp(24px,3.4vw,34px);margin:0}
+.lband h2{font-family:var(--font-brand);font-weight:400;font-size:clamp(24px,3.4vw,34px);margin:0}
 .lfoot{padding:32px 0 48px}.lfoot .brand{font-size:20px;margin-bottom:10px}
 .backhome{display:inline-flex;align-items:center;gap:6px;color:#f0e3d2;background:none;font-weight:600;padding:0}
 @media(max-width:900px){.lfeat{grid-template-columns:repeat(2,minmax(0,1fr))}.lsteps,.lroles{grid-template-columns:1fr}}
 @media(max-width:760px){.lgrid{grid-template-columns:1fr;gap:28px}.lhero{padding:36px 0 44px}.lcard .card{max-width:340px}.lfeat{grid-template-columns:1fr}.lsec{padding:40px 0}.lhead nav{gap:10px}}
+
+/* ---------- Font tiếng Việt (ghi đè Georgia/Inter của prototype) ---------- */
+body{font-family:var(--font-ui);-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+button,input,select,textarea{font-family:inherit}
+.brand,.loginleft h1,.banner h2,.lhero h1,.lband h2{font-family:var(--font-brand)}
+.brand{font-weight:600}
+.loginleft h1,.lhero h1{font-weight:500;letter-spacing:-.3px}
+.money,.number,.cardcode,.shortcode{font-variant-numeric:tabular-nums lining-nums}
+
+/* ---------- Rà soát giao diện điện thoại ---------- */
+.demoline{display:flex;justify-content:center;align-items:center;gap:10px;flex-wrap:wrap}
+.demoline .link{font-size:11px;padding:0}
+.headrow .btn,.filters .btn{white-space:nowrap}
+.filters .btn{align-self:flex-end;min-height:44px}
+.filters form.field{margin:0}
+@media(max-width:760px){
+  .top .eyebrow{display:none}
+  .mobilehead{margin-bottom:12px}
+  .demo{font-size:10px;padding:6px 10px}
+}
+@media(max-width:600px){
+  table.stack{white-space:normal}
+  table.stack thead{display:none}
+  table.stack tr{display:block;padding:10px 0;border-bottom:1px solid var(--line)}
+  table.stack td{display:flex;justify-content:space-between;align-items:baseline;gap:14px;border:0;padding:3px 0;text-align:right}
+  table.stack td::before{content:attr(data-l);color:var(--muted);font-size:11px;font-weight:700;text-align:left;flex:none;max-width:45%}
+  table.stack td:first-child{font-size:13px}
+  table.stack td.hide-m{display:none}
+  table.stack tr.clickable td{background:none!important}
+  .tablewrap{overflow:visible}
+}
+@media(max-width:600px){.filters .txcard{flex-basis:100%}}

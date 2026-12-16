@@ -61,11 +61,18 @@ function shell(sec, content) {
 function banners() {
   let h = '';
   if (S.config?.demo) {
-    h += '<div class="demo">BẢN DEMO • DỮ LIỆU GIẢ LẬP TRONG TRÌNH DUYỆT • KHÔNG GIAO DỊCH TIỀN THẬT</div>';
-    h += `<div class="demobar"><span>Tài khoản thử — Quầy: <b>0901000002</b> · Chủ quán: <b>0901000001</b> · Khách: <b>0901230128</b> (mật khẩu ban đầu = SĐT)</span><button class="link" data-action="demoReset">Đặt lại dữ liệu demo</button></div>`;
+    h += '<div class="demo demoline">BẢN DEMO • DỮ LIỆU GIẢ LẬP • KHÔNG GIAO DỊCH TIỀN THẬT <button class="link" data-action="demoReset">Đặt lại dữ liệu</button></div>';
   } else if (S.config?.dev) h += '<div class="demo">MÔI TRƯỜNG PHÁT TRIỂN • DỮ LIỆU DEMO • KHÔNG GIAO DỊCH TIỀN THẬT</div>';
   if (!S.online) h += '<div class="offline" role="alert">Mất kết nối mạng. Không thể thanh toán, nạp tiền hoặc hiện mã QR khi offline.</div>';
   return h;
+}
+
+/** Bảng trên điện thoại hiển thị dạng thẻ dọc: gắn nhãn cột vào từng ô (CSS .stack dùng data-l). */
+function labelTables(root) {
+  for (const t of root.querySelectorAll('table.stack')) {
+    const heads = [...t.querySelectorAll('thead th')].map((th) => th.textContent.trim());
+    for (const tr of t.querySelectorAll('tbody tr')) [...tr.children].forEach((td, i) => { if (!td.dataset.l) td.dataset.l = heads[i] || ''; });
+  }
 }
 
 let loadSeq = 0;
@@ -105,6 +112,7 @@ function doRender() {
   document.title = title(sec) + ' • LAM COFFEE';
   const focusId = document.activeElement?.id;
   app.innerHTML = banners() + shell(sec, view());
+  labelTables(app);
   if (focusId && focusId !== 'main') document.getElementById(focusId)?.focus?.();
 }
 setRender(doRender);

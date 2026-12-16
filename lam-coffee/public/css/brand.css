@@ -10,4 +10,7 @@
   --gold:#b88754;     /* accent, không dùng chữ nhỏ trên nền sáng */
   --line:#e5d5c4;     /* viền */
   --danger:#a3403b;   /* lỗi, khóa thẻ */
+  /* Font hỗ trợ đầy đủ tiếng Việt (tự lưu trữ trong /fonts). Georgia/Inter cũ bị lỗi dấu trên Windows. */
+  --font-ui:'Be Vietnam Pro',system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;
+  --font-brand:'Lora','Times New Roman',serif;
 }
