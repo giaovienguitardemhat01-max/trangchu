@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.env
+test-results/
+playwright-report/
+e2e/screenshots/*.png
+!e2e/screenshots/.gitkeep
