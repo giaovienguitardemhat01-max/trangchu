@@ -28,12 +28,17 @@ export function runCleanups() {
   cleanups.clear();
 }
 
+/** Đổi địa chỉ trình duyệt; trong khung nhúng (sandbox) có thể bị chặn — khi đó chỉ đổi trạng thái nội bộ. */
+export function setUrl(path, replace = true) {
+  try { if (replace) history.replaceState({}, '', path); else history.pushState({}, '', path); } catch { /* bị chặn: bỏ qua */ }
+}
+
 export function go(path, { replace = false } = {}) {
   if (path === S.path && !replace) { hooks.refresh(); return; }
   runCleanups();
   closeModal();
-  if (replace) history.replaceState({}, '', path); else history.pushState({}, '', path);
-  S.path = location.pathname;
+  setUrl(path, replace);
+  S.path = path;
   window.scrollTo(0, 0);
   render();
   hooks.refresh();

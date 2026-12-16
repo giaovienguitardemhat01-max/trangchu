@@ -30,4 +30,15 @@ await writeFile(path.join(out, 'vercel.json'), JSON.stringify({
     { key: 'Permissions-Policy', value: 'camera=(self)' },
   ] }],
 }, null, 2));
-console.log('Đã build bản demo vào demo-dist/');
+// Bản một-file (CSS + JS gộp sẵn) để nhúng/chia sẻ như một trang đơn — không phụ thuộc file khác.
+const css = (await Promise.all(['style.css', 'brand.css', 'app.css'].map((f) => readFile(path.join(root, 'public/css', f), 'utf8')))).join('\n');
+const js = (await readFile(path.join(out, 'js/app.js'), 'utf8')).replace(/<\/script/gi, '<\\/script');
+const single = html
+  .replace(/<link rel="(manifest|icon|apple-touch-icon)"[^>]*>\n?/g, '')
+  .replace(/<link rel="stylesheet" href="\/css\/style.css">\n<link rel="stylesheet" href="\/css\/brand.css">\n<link rel="stylesheet" href="\/css\/app.css">/, `<style>${css}</style>`)
+  .replace('<script src="/js/app.js" defer></script>', '')
+  .replace('<meta name="robots" content="noindex">', '<meta name="robots" content="noindex">\n<meta name="claude:search" content="Bản demo web app thẻ thành viên trả trước của quán cà phê: khách xem số dư và mở mã QR, quầy quét mã để trừ hoặc nạp tiền, chủ quán xem tổng quan, hoàn tiền và đối soát. Giao diện điện thoại tông nâu cà phê và kem, giống ví điện tử hoặc thẻ thành viên.">')
+  .replace('</body>', `<script>${js}</script>\n</body>`);
+await mkdir(path.join(root, 'demo-single'), { recursive: true });
+await writeFile(path.join(root, 'demo-single/index.html'), single);
+console.log('Đã build bản demo vào demo-dist/ và demo-single/index.html');

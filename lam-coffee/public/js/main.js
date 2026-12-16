@@ -1,4 +1,4 @@
-import { S, setRender, render, go, actions, runCleanups, closeModal, hooks } from './core.js';
+import { S, setRender, render, go, actions, runCleanups, closeModal, hooks, setUrl } from './core.js';
 import { get, post, setCsrf, ApiError } from './api.js';
 import { $, esc, brand, icon, initials, toast } from './ui.js';
 import { loginView, onboardingView } from './views/auth.js';
@@ -72,13 +72,13 @@ function doRender() {
   const app = $('#app');
   const p = S.path;
   if (!S.me) {
-    if (p !== '/login') { history.replaceState({}, '', '/login'); S.path = '/login'; }
+    if (p !== '/login') { setUrl('/login'); S.path = '/login'; }
     document.title = 'Đăng nhập • LAM COFFEE';
     app.innerHTML = banners() + loginView();
     return;
   }
   if (S.me.user.needs_onboarding) {
-    if (p !== '/onboarding') { history.replaceState({}, '', '/onboarding'); S.path = '/onboarding'; }
+    if (p !== '/onboarding') { setUrl('/onboarding'); S.path = '/onboarding'; }
     document.title = 'Hoàn thiện hồ sơ • LAM COFFEE';
     app.innerHTML = banners() + onboardingView();
     return;
@@ -86,7 +86,7 @@ function doRender() {
   const sec = section(p);
   if (p === '/' || p === '/login' || p === '/onboarding' || !allowed(sec)) {
     const home = HOME[S.me.active_role] || '/app';
-    history.replaceState({}, '', home); S.path = home;
+    setUrl(home); S.path = home;
     return doRender();
   }
   const view = sec === 'pos' ? posView : sec === 'admin' ? ownerView : customerView;
@@ -114,7 +114,7 @@ export async function refresh() {
 }
 
 // Điều hướng luôn kéo dữ liệu mới từ server (không tin cache client cho số dư).
-window.addEventListener('popstate', () => { runCleanups(); closeModal(); S.path = location.pathname; render(); refresh(); });
+window.addEventListener('popstate', () => { if (!/^\/(app|pos|admin|login|onboarding)/.test(location.pathname)) return; runCleanups(); closeModal(); S.path = location.pathname; render(); refresh(); });
 
 actions.logout = async () => {
   try { await post('/api/auth/logout'); } catch { /* vẫn đăng xuất phía client */ }
@@ -159,11 +159,13 @@ async function boot() {
   if (qs.get('error') === 'google') toast('Đăng nhập Google không thành công. Vui lòng thử lại.', 'error');
   if (qs.get('linked') === 'google') toast('Đã liên kết tài khoản Google.');
   if (qs.get('link_error')) toast(qs.get('link_error') === 'IDENTITY_CONFLICT' ? 'Tài khoản Google này đã gắn với tài khoản khác. Vui lòng liên hệ quầy.' : 'Không liên kết được Google.', 'error');
-  if (location.search) history.replaceState({}, '', location.pathname);
+  if (location.search) setUrl(location.pathname);
   render();
   refresh();
-  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
-    navigator.serviceWorker.register('/sw.js').catch(() => undefined);
-  }
+  try {
+    if (!S.config?.demo_embedded && 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+      navigator.serviceWorker.register('/sw.js').catch(() => undefined);
+    }
+  } catch { /* trình duyệt chặn service worker */ }
 }
 boot();
