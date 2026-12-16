@@ -249,7 +249,8 @@ on('POST', /^\/api\/auth\/phone\/verify$/, (b) => {
   }
   return { ok: true, is_new: loginWithPhone(phone) };
 });
-on('POST', /^\/api\/demo\/switch$/, (b) => { loginWithPhone(normPhone(b.phone)); return { ok: true }; });
+// Vào nhanh chỉ cho khách; chủ quán và quầy bắt buộc đăng nhập bằng mật khẩu.
+on('POST', /^\/api\/demo\/switch$/, (b) => { const phone = normPhone(b.phone); const u = D.users.find((x) => x.phone === phone); if (u && D.members.some((m) => m.userId === u.id && m.status === 'active')) fail('FORBIDDEN', 'Chủ quán và quầy phải đăng nhập bằng số điện thoại + mật khẩu.'); loginWithPhone(phone); return { ok: true }; });
 on('POST', /^\/api\/demo\/reset$/, () => { seed(); return { ok: true }; });
 on('POST', /^\/api\/auth\/logout$/, () => { D.session = null; return { ok: true }; });
 on('POST', /^\/api\/auth\/role$/, (b) => {

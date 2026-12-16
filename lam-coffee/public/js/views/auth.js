@@ -35,17 +35,12 @@ export function loginView() {
   const tabBar = tabs.length > 1 ? `<div class="tabs section" role="tablist">${tabs.map(([t, label]) => `<button role="tab" aria-selected="${l.tab === t}" class="${l.tab === t ? 'active' : ''}" data-action="loginTab" data-tab="${t}">${label}</button>`).join('')}</div>` : '<div class="section"></div>';
   if (cfg.demo) {
     return `<div class="login"><div class="loginleft"><div>${brand()}<button class="backhome section" data-action="goHome">← Trang chủ</button></div><div><div class="eyebrow" style="color:#d9c291">LAM MEMBERSHIP</div><h1>${esc(BRAND.tagline)}</h1><p style="margin-top:14px;color:#f0e3d2">${esc(BRAND.intro)}</p></div>${card({ name: 'Thành viên LAM', code: 'LC••••••••', balance: null, status: 'active' })}</div>
-    <div class="loginright"><div class="loginbox"><span class="eyebrow">Bản demo</span><h1>Chọn vai trò để vào thử</h1><p class="muted">Không cần mã OTP. Dữ liệu giả lập, không giao dịch tiền thật.</p>
-    <div class="section" style="display:grid;gap:10px">
-      <button class="btn full" data-action="demoSwitch" data-phone="0901230128">Khách hàng · Minh Anh (350.000 đ)</button>
-      <button class="btn full" data-action="demoSwitch" data-phone="0901000002">Quản lý / nhân viên quầy</button>
-      <button class="btn full" data-action="demoSwitch" data-phone="0901000001">Chủ cửa hàng</button>
-      <button class="btn alt full" data-action="demoSwitch" data-phone="0981230131">Khách có thẻ bị khóa</button>
-    </div>
-    <div class="divider">hoặc đăng nhập như bản thật</div>
+    <div class="loginright"><div class="loginbox"><span class="eyebrow">Bản demo</span><h1>Đăng nhập</h1><p class="muted">Dữ liệu giả lập, không giao dịch tiền thật.</p>
+    <div class="notice section"><b>Tài khoản thử</b> — bấm để điền số, rồi nhập mật khẩu (lần đầu = chính số điện thoại):
+      <div class="actions" style="margin-top:8px">${[['0901000001', 'Chủ quán'], ['0901000002', 'Quầy'], ['0901230128', 'Khách Minh Anh'], ['0981230131', 'Khách thẻ khóa']].map(([ph, t]) => `<button class="btn alt" type="button" data-action="fillPhone" data-phone="${ph}">${t} · ${ph}</button>`).join('')}</div></div>
     <div id="loginerr" role="alert">${l.error ? `<div class="notice error">${esc(l.error)}</div>` : ''}</div>
     ${pwForm}
-    <p class="sub">Bản demo: 4 nút trên vào thẳng không cần mật khẩu. Bản chính thức chỉ đăng nhập bằng SĐT + mật khẩu.</p></div></div></div>`;
+    <p class="sub">Chủ quán, quầy và khách đều đăng nhập bằng số điện thoại + mật khẩu.</p></div></div></div>`;
   }
   return `<div class="login"><div class="loginleft"><div>${brand()}<button class="backhome section" data-action="goHome">← Trang chủ</button></div><div><div class="eyebrow" style="color:#d9c291">LAM MEMBERSHIP</div><h1>${esc(BRAND.tagline)}</h1><p style="margin-top:14px;color:#f0e3d2">${esc(BRAND.intro)}</p></div>${card({ name: 'Thành viên LAM', code: 'LC••••••••', balance: null, status: 'active' })}</div>
   <div class="loginright"><div class="loginbox"><span class="eyebrow">Chào mừng bạn</span><h1>Đăng nhập thành viên</h1><p class="muted">Một tài khoản, một chiếc thẻ LAM.</p>
@@ -57,6 +52,7 @@ export function loginView() {
 }
 
 actions.goHome = () => go('/');
+actions.fillPhone = (el) => { L().phone = el.dataset.phone; const p = document.getElementById('phone'); if (p) p.value = el.dataset.phone; document.getElementById('password')?.focus(); };
 actions.loginTab = (el) => { const l = L(); l.tab = el.dataset.tab; l.error = ''; render(); };
 actions.otpChangePhone = () => { const l = L(); l.step = 'phone'; l.error = ''; l.devCode = ''; render(); };
 

@@ -52,7 +52,7 @@ function shell(sec, content) {
   return `<div class="shell"><aside class="side">${brand()}<div><div class="role">${esc(roleLabel)}</div><nav class="nav" aria-label="Điều hướng chính">${navHTML(sec)}</nav>
     ${me.active_role === 'owner' && sec === 'admin' ? `<nav class="nav" style="margin-top:12px"><button data-nav="/pos">${icon('qr')}Mở quầy thanh toán</button></nav>` : ''}</div>
     <div class="sidefoot"><nav class="nav"><button data-action="logout">${icon('logout')} Đăng xuất</button></nav><small>${esc(me.store?.name || 'LAM COFFEE')} · v0.1</small></div></aside>
-    <main class="main" id="main"><div class="mobilehead">${brand()}<div class="right"><span class="badge-role">${esc(roleLabel)}</span></div></div>
+    <main class="main" id="main"><div class="mobilehead">${brand()}<div class="right"><span class="badge-role">${esc(roleLabel)}</span><button class="btn ghost" data-action="logout" aria-label="Đăng xuất">${icon('logout', 18)}</button></div></div>
     <header class="top"><div><div class="eyebrow">LAM MEMBERSHIP / ${esc(roleLabel)}</div><h1>${esc(title(sec))}</h1></div>
     <div class="profile"><div class="avatar">${initials(me.user.display_name)}</div><div><b>${esc(me.user.display_name)}</b><br><small>${esc(ROLE_LABEL[me.active_role])}</small></div></div></header>
     ${content}</main><nav class="mobilebar" aria-label="Điều hướng">${navHTML(sec)}</nav></div>`;
@@ -62,7 +62,7 @@ function banners() {
   let h = '';
   if (S.config?.demo) {
     h += '<div class="demo">BẢN DEMO • DỮ LIỆU GIẢ LẬP TRONG TRÌNH DUYỆT • KHÔNG GIAO DỊCH TIỀN THẬT</div>';
-    h += `<div class="demobar"><span>Vào nhanh:</span>${[['0901230128', 'Khách'], ['0901000002', 'Quầy'], ['0901000001', 'Chủ quán']].map(([ph, t]) => `<button class="btn alt" data-action="demoSwitch" data-phone="${ph}">${t}</button>`).join('')}<button class="link" data-action="demoReset">Đặt lại dữ liệu</button></div>`;
+    h += `<div class="demobar"><span>Tài khoản thử — Quầy: <b>0901000002</b> · Chủ quán: <b>0901000001</b> · Khách: <b>0901230128</b> (mật khẩu ban đầu = SĐT)</span><button class="link" data-action="demoReset">Đặt lại dữ liệu demo</button></div>`;
   } else if (S.config?.dev) h += '<div class="demo">MÔI TRƯỜNG PHÁT TRIỂN • DỮ LIỆU DEMO • KHÔNG GIAO DỊCH TIỀN THẬT</div>';
   if (!S.online) h += '<div class="offline" role="alert">Mất kết nối mạng. Không thể thanh toán, nạp tiền hoặc hiện mã QR khi offline.</div>';
   return h;
