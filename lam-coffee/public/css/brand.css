@@ -1,0 +1,13 @@
+/* Token thương hiệu tạm thời theo ảnh tham chiếu đã duyệt (docs/reference/REFERENCE_APPROVED.webp).
+   Khi chủ quán cung cấp logo/màu chính thức: chỉ cần sửa file này + public/icons + public/js/brand.js. */
+:root{
+  --ink:#302018;      /* nâu đậm: chữ, tiêu đề */
+  --muted:#756356;    /* chữ phụ */
+  --coffee:#754323;   /* nâu cà phê: CTA, header, thẻ */
+  --light:#f3e3d1;    /* be */
+  --cream:#f7efe4;    /* kem: nền app */
+  --white:#fffaf4;    /* surface: panel, modal */
+  --gold:#b88754;     /* accent, không dùng chữ nhỏ trên nền sáng */
+  --line:#e5d5c4;     /* viền */
+  --danger:#a3403b;   /* lỗi, khóa thẻ */
+}

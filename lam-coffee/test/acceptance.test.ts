@@ -445,3 +445,25 @@ describe('T19 / Bảo mật vận hành', () => {
     expect(() => assertSafe({ ...base, env: 'production', otpProvider: 'twilio_verify', twilio: { accountSid: 'a', authToken: 'b', serviceSid: 'c' }, google: { clientId: '', clientSecret: '', mode: '' }, publicUrl: 'https://a.vn' })).not.toThrow();
   });
 });
+
+describe('Stress', () => {
+  it('30 lệnh trừ/nạp ngẫu nhiên đồng thời: không âm, sổ cái khớp ví', async () => {
+    const c = await loginAs(env, '+84912000999');
+    const card = (await c.get('/api/me/wallet')).json.card.code;
+    const t = await scan(c, staff);
+    await topup(staff, t.checkoutId, 100_000);
+    const checkouts: string[] = [];
+    for (let i = 0; i < 30; i++) {
+      if (i === 15) env.ctx.limits.qrIssue.reset(); // giới hạn 30 QR/phút/khách là chủ ý; test cần 31 mã
+      checkouts.push((await scan(c, i % 2 ? staff : owner)).checkoutId);
+    }
+    const res = await Promise.all(checkouts.map((id, i) => (i % 5 === 0 ? topup(i % 2 ? staff : owner, id, 7_000) : debit(i % 2 ? staff : owner, id, 9_000))));
+    const ok = res.filter((r) => r.status === 201).map((r) => r.json.receipt);
+    const expected = 100_000 + ok.reduce((a: number, r: { kind: string; amount: number }) => a + (r.kind === 'DEBIT' ? -r.amount : r.amount), 0);
+    expect(await balanceOf(env, card)).toBe(expected);
+    expect(expected).toBeGreaterThanOrEqual(0);
+    expect(res.filter((r) => r.status !== 201).every((r) => r.json.error.code === 'INSUFFICIENT_BALANCE')).toBe(true);
+    const led = await env.ctx.db.query('SELECT sum(signed_delta)::bigint s FROM ledger_entries l JOIN cards c ON c.wallet_id=l.wallet_id WHERE c.public_code=$1', [card]);
+    expect(led.rows[0].s).toBe(expected);
+  });
+});

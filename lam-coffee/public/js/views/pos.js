@@ -1,0 +1,291 @@
+import { S, render, actions, forms, inputs, changes, openModal, updateModal, closeModal, busy, field, cleanups, hooks } from '../core.js';
+import { get, post, newKey, ApiError } from '../api.js';
+import { esc, icon, money, toast, dt, kindLabel, methodLabel, statusChip, pager, num } from '../ui.js';
+import { startCamera, stopCamera } from '../camera.js';
+
+const P = () => (S.data.p ||= { checkout: null, mode: 'DEBIT', amount: '', method: 'cash', ref: '', note: '', topupRequestId: null, receipt: null, history: null, histPage: 1, histKind: '', camError: '' });
+const perms = () => S.me.permissions || [];
+const can = (p) => perms().includes(p);
+
+export function posTitle() {
+  return { '/pos': 'Thanh toán tại quầy', '/pos/lookup': 'Tra cứu thẻ thành viên', '/pos/history': 'Giao dịch tại quầy', '/pos/profile': 'Tài khoản' }[S.path] || 'Quầy';
+}
+
+export async function loadPos(path) {
+  const p = P();
+  if (path === '/pos/history') p.history = await get(`/api/pos/history?page=${p.histPage}${p.histKind ? '&kind=' + p.histKind : ''}`);
+  if ((path === '/pos' || path === '/pos/lookup') && p.checkout && !p.receipt) {
+    try { p.checkout = await get('/api/pos/checkouts/' + p.checkout.checkout_id); } catch { p.checkout = null; }
+  }
+  cleanups.add(stopCamera);
+  startCheckoutTimer();
+}
+
+let coTimer;
+function startCheckoutTimer() {
+  clearInterval(coTimer);
+  coTimer = setInterval(() => {
+    const c = P().checkout;
+    const el = document.getElementById('coLeft');
+    if (!c || !el) return;
+    const left = Math.max(0, Math.round((new Date(c.expires_at).getTime() - Date.now()) / 1000));
+    el.textContent = left > 0 ? `Phiên quét còn ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : 'Phiên quét đã hết hạn — quét lại mã của khách';
+    if (left <= 0) { el.classList.add('nonzero'); const b = document.getElementById('confirmBtn'); if (b) b.disabled = true; }
+  }, 1000);
+  cleanups.add(() => clearInterval(coTimer));
+}
+
+const PRESETS = { DEBIT: [35000, 45000, 55000], TOPUP: [100000, 200000, 500000] };
+
+function evaluate() {
+  const p = P(), c = p.checkout;
+  const raw = String(p.amount).replace(/[.\s,]/g, '');
+  const n = /^\d{1,9}$/.test(raw) ? Number(raw) : NaN;
+  if (!c) return { ok: false, msg: '' };
+  if (c.card.status !== 'active') return { ok: false, msg: 'Thẻ bị khóa. Không thể giao dịch.', bad: true };
+  if (p.mode === 'DEBIT' && !c.debit_allowed) return { ok: false, msg: 'Tra cứu bằng mã thẻ không có mã xác nhận: chỉ được nạp tiền. Để trừ tiền, quét QR hoặc nhập mã xác nhận 6 số trên màn hình khách.', bad: true };
+  if (!(n > 0)) return { ok: false, msg: raw ? 'Số tiền phải là số nguyên dương (VNĐ).' : 'Nhập số tiền để kiểm tra số dư sau giao dịch.' };
+  if (p.mode === 'DEBIT' && n > c.balance) return { ok: false, msg: `Số dư không đủ. Thiếu ${money(n - c.balance)}.`, bad: true };
+  return { ok: true, n, after: c.balance + (p.mode === 'DEBIT' ? -n : n), msg: `Số dư sau giao dịch: ${money(c.balance + (p.mode === 'DEBIT' ? -n : n))}` };
+}
+
+function identifyPanel(isLookup) {
+  const p = P();
+  return `<div class="panel identify"><div class="headrow"><h2>${isLookup ? 'Tra cứu bằng QR hoặc mã thẻ' : 'Bước 1 · Nhận diện thẻ'}</h2><span class="chip">${esc(S.me.store?.name || 'Quầy LAM')}</span></div>
+    <div class="scan" id="scanbox"><div><div class="scanframe">${icon('qr', 52)}</div><p style="margin-top:9px">Bấm “Mở camera” rồi đưa mã QR vào khung</p></div></div>
+    ${p.camError ? `<div class="notice error" role="alert">${esc(p.camError)}</div>` : ''}
+    <div class="actions section"><button class="btn" data-action="startCam" id="camBtn">${icon('camera', 20)} Mở camera</button>${S.config?.dev ? '<button class="btn alt" data-action="pasteQr">Dán mã QR (dev)</button>' : ''}</div>
+    <form data-form="lookup" novalidate autocomplete="off"><div class="field"><label for="lookup">Hoặc nhập mã thẻ</label><input id="lookup" name="card_code" placeholder="LCxxxxxxxx" autocapitalize="characters" spellcheck="false" required></div>
+    <div class="field"><label for="shortcode">Mã xác nhận 6 số trên màn hình khách <small>(bắt buộc nếu trừ tiền)</small></label><input id="shortcode" name="short_code" inputmode="numeric" maxlength="7" placeholder="123 456"></div>
+    <button class="btn ghost full" type="submit">Tra cứu</button></form>
+    <div class="notice">Nhập mã thẻ không kèm mã xác nhận chỉ để xem thông tin và nạp tiền. Không dùng mã thẻ để trừ tiền thay khách.</div></div>`;
+}
+
+function cardSummary(c) {
+  return `<div class="summary"><div><b>${esc(c.customer.display_name)}</b><br><small class="cardcode">${esc(c.card.code)}</small>${c.customer.phone_masked ? `<br><small>${esc(c.customer.phone_masked)}</small>` : ''}<br>${statusChip(c.card.status)} ${c.debit_allowed ? '<span class="chip">Đã xác minh khách</span>' : '<span class="chip warn">Chưa xác minh</span>'}</div>
+    <div style="text-align:right"><small>Số dư hiện tại</small><div class="money balance-good" style="font-size:24px" data-testid="pos-balance">${money(c.balance)}</div></div></div>
+    <p class="sub" id="coLeft" aria-live="off"></p>`;
+}
+
+function receiptBox(r) {
+  return `<div class="receipt" role="status" data-testid="receipt"><span class="tick">${icon('check')}</span><div><b>${r.kind === 'DEBIT' ? 'Thanh toán thành công!' : 'Nạp tiền thành công!'}</b><br>${r.kind === 'DEBIT' ? 'Đã trừ' : 'Đã nạp'} <b>${money(r.amount)}</b> · ${esc(r.card_code)}<br>Số dư mới: <b data-testid="receipt-balance">${money(r.balance_after)}</b><br><small>${esc(r.code)} · ${dt(r.created_at)}</small></div></div>
+    <button class="btn full section" data-action="nextTx">Giao dịch tiếp theo</button>`;
+}
+
+function txPanel(isLookup) {
+  const p = P(), c = p.checkout;
+  if (p.receipt) return `<div class="panel"><div class="headrow"><h2>Kết quả</h2></div>${receiptBox(p.receipt)}</div>`;
+  if (!c) return `<div class="panel"><div class="headrow"><h2>Bước 2 · ${isLookup ? 'Thông tin thẻ' : 'Xử lý giao dịch'}</h2></div><div class="empty">Quét hoặc nhập mã thẻ để hiển thị tên khách hàng và số dư.</div></div>`;
+  if (isLookup) return `<div class="panel"><div class="headrow"><h2>Thông tin thẻ</h2><button class="link" data-action="clearCheckout">Đổi khách</button></div>${cardSummary(c)}
+    ${c.pending_topups.length ? `<div class="notice warnbox">Khách có yêu cầu nạp đang chờ: ${c.pending_topups.map((r) => money(r.amount)).join(', ')}</div>` : ''}
+    <button class="btn full section" data-nav="/pos">Chuyển sang thanh toán</button></div>`;
+  const ev = evaluate();
+  const modes = [can('pos.debit') && 'DEBIT', can('pos.topup') && 'TOPUP'].filter(Boolean);
+  if (!modes.includes(p.mode)) p.mode = modes[0] || 'DEBIT';
+  return `<div class="panel"><div class="headrow"><h2>Bước 2 · Xử lý giao dịch</h2><button class="link" data-action="clearCheckout">Đổi khách</button></div>${cardSummary(c)}
+    <div class="tabs section" role="tablist">${modes.map((m) => `<button role="tab" aria-selected="${p.mode === m}" class="${p.mode === m ? 'active' : ''}" data-action="posMode" data-mode="${m}">${m === 'DEBIT' ? 'Thanh toán (Trừ tiền)' : 'Nạp tiền'}</button>`).join('')}</div>
+    ${p.mode === 'TOPUP' && c.pending_topups.length ? `<div class="notice warnbox"><b>Yêu cầu nạp của khách:</b> ${c.pending_topups.map((r) => `<button class="link" data-action="useRequest" data-id="${esc(r.id)}" data-amount="${r.amount}">${money(r.amount)}${p.topupRequestId === r.id ? ' ✓' : ''}</button>`).join(' · ')}<br><small>Chọn để khớp yêu cầu; chỉ xác nhận sau khi nhận đủ tiền.</small></div>` : ''}
+    <div class="field"><label for="amount">${p.mode === 'DEBIT' ? 'Số tiền hóa đơn' : 'Số tiền đã nhận'} (VNĐ)</label><input id="amount" class="amountbig" inputmode="numeric" pattern="[0-9]*" autocomplete="off" value="${p.amount ? num(p.amount) : ''}" data-input="amount" placeholder="${p.mode === 'DEBIT' ? '45000' : '200000'}"></div>
+    <div class="quick">${PRESETS[p.mode].map((v) => `<button type="button" class="${String(v) === String(p.amount) ? 'on' : ''}" data-action="preset" data-v="${v}">${num(v)}</button>`).join('')}</div>
+    ${p.mode === 'TOPUP' ? `<div class="field"><label for="method">Phương thức nhận tiền</label><select id="method" data-change="method"><option value="cash" ${p.method === 'cash' ? 'selected' : ''}>Tiền mặt tại quầy</option><option value="bank_transfer_verified" ${p.method === 'bank_transfer_verified' ? 'selected' : ''}>Chuyển khoản — đã kiểm tra tiền vào tài khoản</option></select></div>
+      <div class="field"><label for="ref">Mã tham chiếu (nếu có)</label><input id="ref" maxlength="80" value="${esc(p.ref)}" data-input="ref" placeholder="Mã GD ngân hàng / số phiếu"></div>` :
+      `<div class="field"><label for="note">Mã hóa đơn / ghi chú (tuỳ chọn)</label><input id="note" maxlength="200" value="${esc(p.note)}" data-input="note" placeholder="HD-0123"></div>`}
+    <div class="notice ${ev.bad ? 'error' : ''}" id="amountInfo" aria-live="polite">${esc(ev.msg)}</div>
+    <button id="confirmBtn" class="btn full" ${ev.ok && S.online ? '' : 'disabled'} data-action="openConfirm">${p.mode === 'DEBIT' ? 'Kiểm tra & xác nhận thanh toán' : 'Kiểm tra & xác nhận nạp tiền'}</button></div>`;
+}
+
+export function posView() {
+  const p = P();
+  if (S.path === '/pos/history') {
+    const h = p.history;
+    return `<div class="panel"><div class="headrow"><div><h2>Nhật ký giao dịch</h2><p class="sub">${h ? (h.scope === 'mine' ? 'Giao dịch do bạn thực hiện' : 'Toàn bộ cửa hàng') + ' · ' + h.total + ' giao dịch' : ''}</p></div>
+      <select style="width:auto" aria-label="Lọc giao dịch" data-change="posHistKind"><option value="">Tất cả</option>${['TOPUP', 'DEBIT', 'REFUND'].map((k) => `<option value="${k}" ${p.histKind === k ? 'selected' : ''}>${kindLabel(k, true)}</option>`).join('')}</select></div>
+      ${!h ? '<div class="mainload"><div class="spinner"></div></div>' : h.items.length ? `<div class="tablewrap"><table><thead><tr><th>Mã GD / Thời gian</th><th>Thẻ</th><th>Loại</th><th>Số tiền</th><th class="hide-m">Trước → Sau</th><th class="hide-m">Thực hiện</th></tr></thead><tbody>
+      ${h.items.map((t) => `<tr class="clickable" data-action="posTxDetail" data-id="${esc(t.id)}" tabindex="0"><td><b>${esc(t.code)}</b><br><small>${dt(t.created_at)}</small></td><td>${esc(t.card_code)}</td><td>${kindLabel(t.kind, true)}</td><td class="number">${money(t.amount)}</td><td class="hide-m">${money(t.balance_before)} → ${money(t.balance_after)}</td><td class="hide-m">${esc(t.actor_name)}</td></tr>`).join('')}</tbody></table></div>${pager(h.page, h.total, 30, 'posHistPage')}` : '<div class="empty">Chưa có giao dịch.</div>'}
+      <div class="notice">Nhân viên không sửa/xóa/hoàn giao dịch. Cần hoàn tiền: báo chủ cửa hàng kèm mã GD.</div></div>`;
+  }
+  if (S.path === '/pos/profile') {
+    const me = S.me;
+    return `<div class="grid"><div class="panel"><h2>Thông tin tài khoản</h2><div class="lineitem"><span>Họ tên</span><b>${esc(me.user.display_name)}</b></div>
+      <div class="lineitem"><span>Số điện thoại</span><b>${esc(me.identities.phone?.masked || 'Chưa liên kết')}</b></div><div class="lineitem"><span>Google</span><b>${esc(me.identities.google?.masked || 'Chưa liên kết')}</b></div>
+      <div class="lineitem"><span>Quyền được cấp</span><span class="badgegroup">${perms().map((x) => `<span class="chip">${esc(PERM_LABEL[x] || x)}</span>`).join('')}</span></div></div>
+      <div class="panel"><h2>Ngữ cảnh làm việc</h2><p class="sub">Bạn có thể chuyển sang ví khách hàng của chính mình.</p><div class="actions section">${me.roles.filter((r) => r !== me.active_role).map((r) => `<button class="btn alt" data-action="switchRole" data-role="${r}">${r === 'customer' ? 'Thẻ của tôi (khách hàng)' : r === 'owner' ? 'Chủ cửa hàng' : 'Quầy'}</button>`).join('')}</div>
+      <p class="sub section">Không dùng chung tài khoản nhân viên. Đăng xuất khi hết ca.</p><button class="btn ghost full section" data-action="logout">Đăng xuất</button></div></div>`;
+  }
+  const isLookup = S.path === '/pos/lookup';
+  return `<div class="grid${p.checkout || p.receipt ? ' hasco' : ''}">${identifyPanel(isLookup)}${txPanel(isLookup)}</div>`;
+}
+
+export const PERM_LABEL = { 'pos.debit': 'Trừ tiền', 'pos.topup': 'Nạp tiền', 'pos.lookup': 'Tra cứu thẻ', 'pos.history_all': 'Xem mọi giao dịch' };
+
+// ---------- Nhận diện ----------
+function setCheckout(c) {
+  const p = P();
+  Object.assign(p, { checkout: c, amount: '', ref: '', note: '', topupRequestId: null, receipt: null, camError: '' });
+  if (!c.debit_allowed && can('pos.topup')) p.mode = 'TOPUP';
+  else if (can('pos.debit')) p.mode = 'DEBIT';
+  render();
+  startCheckoutTimer();
+  if (S.path === '/pos') document.getElementById('amount')?.focus();
+}
+
+async function scanPayload(text) {
+  try {
+    const c = await post('/api/pos/scan', { payload: text });
+    setCheckout(c);
+    toast('Đã nhận diện thẻ ' + c.card.code);
+  } catch (e) {
+    P().camError = e.message; render();
+  }
+}
+
+actions.startCam = async (el) => {
+  const p = P();
+  p.camError = '';
+  const box = document.getElementById('scanbox');
+  el.disabled = true;
+  try {
+    await startCamera(box, (text) => scanPayload(text));
+  } catch (e) {
+    p.camError = e.message; render();
+    document.getElementById('lookup')?.focus();
+  } finally { el.disabled = false; }
+};
+actions.stopCam = () => { stopCamera(); render(); };
+actions.pasteQr = () => openModal('Dán nội dung QR (chỉ môi trường dev)', `<form data-form="pasteQr"><div class="field"><label for="qrtext">Nội dung mã QR</label><input id="qrtext" name="qr" placeholder="LAM1.xxxxx" required></div><button class="btn full">Xác minh mã</button></form>`);
+forms.pasteQr = async (f) => { const t = field(f, 'qr'); closeModal(); await scanPayload(t); };
+
+forms.lookup = async (f) => {
+  stopCamera();
+  const code = field(f, 'card_code');
+  const short = field(f, 'short_code').replace(/\s/g, '');
+  if (!code) return toast('Nhập mã thẻ.', 'error');
+  await busy(f.querySelector('button[type=submit]'), async () => {
+    try { setCheckout(await post('/api/pos/lookup', { card_code: code, short_code: short || undefined })); }
+    catch (e) { P().camError = e.message; render(); }
+  });
+};
+actions.clearCheckout = () => { Object.assign(P(), { checkout: null, amount: '', receipt: null, topupRequestId: null }); render(); };
+actions.nextTx = () => { Object.assign(P(), { checkout: null, amount: '', receipt: null, topupRequestId: null, note: '', ref: '' }); render(); document.getElementById('camBtn')?.focus(); };
+
+// ---------- Nhập tiền ----------
+function refreshAmountUI() {
+  const ev = evaluate();
+  const info = document.getElementById('amountInfo');
+  const btn = document.getElementById('confirmBtn');
+  if (info) { info.textContent = ev.msg; info.classList.toggle('error', !!ev.bad); }
+  if (btn) btn.disabled = !(ev.ok && S.online);
+}
+inputs.amount = (el) => {
+  const p = P();
+  p.amount = el.value.replace(/\D/g, '').replace(/^0+/, '').slice(0, 9);
+  const shown = p.amount ? num(p.amount) : '';
+  if (el.value !== shown) el.value = shown;
+  p.topupRequestId = null;
+  refreshAmountUI();
+};
+inputs.ref = (el) => { P().ref = el.value; };
+inputs.note = (el) => { P().note = el.value; };
+changes.method = (el) => { P().method = el.value; };
+actions.preset = (el) => { const p = P(); p.amount = el.dataset.v; p.topupRequestId = null; render(); };
+actions.posMode = (el) => { const p = P(); p.mode = el.dataset.mode; p.amount = ''; p.topupRequestId = null; render(); };
+actions.useRequest = (el) => { const p = P(); p.amount = el.dataset.amount; p.topupRequestId = el.dataset.id; render(); };
+
+// ---------- Xác nhận & ghi giao dịch ----------
+let pending = null; // { key, body, preview }
+
+function confirmBody(err) {
+  const { body, preview } = pending;
+  const c = P().checkout;
+  return `<div class="lineitem"><span>Khách hàng</span><b>${esc(c.customer.display_name)}</b></div>
+    <div class="lineitem"><span>Mã thẻ</span><b class="cardcode">${esc(c.card.code)}</b></div>
+    <div class="lineitem"><span>Số dư trước</span><b>${money(preview.balance_before)}</b></div>
+    <div class="lineitem"><span>${body.kind === 'DEBIT' ? 'Số tiền trừ' : 'Số tiền nạp'}</span><b style="font-size:20px">${money(body.amount)}</b></div>
+    <div class="lineitem"><span>Số dư sau</span><b>${money(preview.balance_after)}</b></div>
+    ${body.kind === 'TOPUP' ? `<div class="lineitem"><span>Phương thức</span><b>${esc(methodLabel(body.payment_method))}</b></div>` : ''}
+    <div class="notice ${body.kind === 'TOPUP' ? 'warnbox' : ''}">${body.kind === 'TOPUP' ? 'Chỉ xác nhận sau khi đã nhận <b>đủ</b> tiền. Không xác nhận dựa vào ảnh chụp chuyển khoản.' : 'Mời khách xem lại số tiền trên màn hình trước khi xác nhận.'}</div>
+    ${err ? `<div class="notice error" role="alert">${esc(err)}</div>` : ''}
+    <div class="actions"><button class="btn ghost" data-action="closeModal" style="flex:1">Hủy</button><button class="btn" id="commitBtn" data-action="commit" style="flex:2">Xác nhận giao dịch</button></div>`;
+}
+
+actions.openConfirm = async (el) => {
+  const p = P(), c = p.checkout, ev = evaluate();
+  if (!ev.ok || !c) return;
+  const body = { checkout_id: c.checkout_id, kind: p.mode, amount: ev.n };
+  if (p.mode === 'TOPUP') Object.assign(body, { payment_method: p.method, external_reference: p.ref || undefined, topup_request_id: p.topupRequestId || undefined });
+  else if (p.note) body.note = p.note;
+  await busy(el, async () => {
+    try {
+      const preview = await post('/api/pos/transactions/preview', body);
+      // Key tạo MỘT lần cho lần xác nhận này; mọi lần thử lại dùng lại key (không trừ hai lần).
+      pending = { key: newKey(), body, preview };
+      openModal(p.mode === 'DEBIT' ? 'Xác nhận trừ tiền' : 'Xác nhận đã nhận tiền', confirmBody(), { onClose: () => { if (pending && !pending.inflight) pending = null; } });
+    } catch (e) { handleTxError(e); }
+  });
+};
+
+function handleTxError(e) {
+  const p = P();
+  if (['CARD_LOCKED', 'INSUFFICIENT_BALANCE', 'CHECKOUT_CONSUMED', 'CHECKOUT_EXPIRED', 'CONFLICT_BALANCE'].includes(e.code)) {
+    toast(e.message, 'error');
+    if (p.checkout) get('/api/pos/checkouts/' + p.checkout.checkout_id).then((c) => { p.checkout = c; render(); }).catch(() => undefined);
+  } else toast(e.message, 'error');
+}
+
+actions.commit = async (el) => {
+  if (!pending || pending.inflight) return;
+  pending.inflight = true;
+  el.disabled = true; el.textContent = 'Đang xử lý…';
+  try {
+    const r = await post('/api/pos/transactions', pending.body, { 'Idempotency-Key': pending.key }, 20000);
+    onCommitted(r.receipt);
+  } catch (e) {
+    if (e instanceof ApiError && (e.code === 'NETWORK_UNKNOWN' || e.status >= 500)) showUnknown();
+    else { pending.inflight = false; updateModal(confirmBody(e.message)); if (['CARD_LOCKED', 'CHECKOUT_CONSUMED', 'CHECKOUT_EXPIRED'].includes(e.code)) handleTxError(e); }
+  }
+};
+
+function onCommitted(receipt) {
+  const p = P();
+  pending = null;
+  closeModal();
+  Object.assign(p, { receipt, amount: '', note: '', ref: '', topupRequestId: null });
+  if (p.checkout) p.checkout = { ...p.checkout, balance: receipt.balance_after, consumed: true };
+  render();
+  toast(receipt.kind === 'DEBIT' ? 'Thanh toán thành công' : 'Nạp tiền thành công');
+}
+
+/** T16: không rõ kết quả -> kiểm tra theo key trước khi thao tác lại, luôn dùng lại key cũ. */
+function showUnknown(msg) {
+  updateModal(`<div class="notice warnbox" role="alert"><b>Chưa xác định được kết quả.</b><br>Mạng bị gián đoạn khi gửi giao dịch ${money(pending.body.amount)}. Giao dịch có thể đã được ghi.</div>
+    ${msg ? `<div class="notice">${esc(msg)}</div>` : ''}<p class="sub">Không tạo giao dịch mới. Bấm kiểm tra để hỏi lại máy chủ bằng cùng mã yêu cầu.</p>
+    <button class="btn full section" data-action="checkUnknown">Kiểm tra lại trạng thái</button>`);
+}
+actions.checkUnknown = async (el) => {
+  if (!pending) return;
+  await busy(el, async () => {
+    try {
+      const st = await get('/api/transactions/by-request/' + pending.key);
+      if (st.status === 'posted') return onCommitted(st.receipt);
+      // Chưa có: gửi lại với CÙNG key (idempotent) — server trả lỗi/thành công thật.
+      const r = await post('/api/pos/transactions', pending.body, { 'Idempotency-Key': pending.key }, 20000);
+      onCommitted(r.receipt);
+    } catch (e) {
+      if (e instanceof ApiError && (e.code === 'NETWORK_UNKNOWN' || e.code === 'OFFLINE' || e.status >= 500)) showUnknown('Vẫn chưa kết nối được. Thử lại khi có mạng.');
+      else { pending.inflight = false; updateModal(confirmBody(e.message)); }
+    }
+  });
+};
+
+// ---------- Lịch sử quầy ----------
+changes.posHistKind = (el) => { const p = P(); p.histKind = el.value; p.histPage = 1; hooks.refresh(); };
+actions.posHistPage = (el) => { P().histPage = Number(el.dataset.page); hooks.refresh(); };
+actions.posTxDetail = (el) => {
+  const t = P().history?.items.find((x) => x.id === el.dataset.id);
+  if (!t) return;
+  openModal('Chi tiết ' + t.code, `<div class="lineitem"><span>Thẻ</span><b>${esc(t.card_code)}</b></div><div class="lineitem"><span>Loại</span><b>${kindLabel(t.kind, true)}</b></div>
+    <div class="lineitem"><span>Số tiền</span><b>${money(t.amount)}</b></div><div class="lineitem"><span>Trước / Sau</span><b>${money(t.balance_before)} / ${money(t.balance_after)}</b></div>
+    ${t.payment_method ? `<div class="lineitem"><span>Phương thức</span><b>${esc(methodLabel(t.payment_method))}</b></div>` : ''}
+    <div class="lineitem"><span>Thực hiện</span><b>${esc(t.actor_name)}</b></div><div class="lineitem"><span>Thời gian</span><b>${dt(t.created_at)}</b></div>
+    ${t.note ? `<p class="sub">${esc(t.note)}</p>` : ''}<div class="notice">Cần hoàn tiền? Báo chủ cửa hàng kèm mã ${esc(t.code)}.</div>`);
+};
