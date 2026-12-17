@@ -11,7 +11,8 @@ export type Db = pg.Pool;
 export type Tx = pg.PoolClient;
 
 export function createPool(url: string): pg.Pool {
-  return new pg.Pool({ connectionString: url, max: 10 });
+  // Serverless: mỗi instance giữ ít kết nối (Neon gói miễn phí giới hạn số kết nối).
+  return new pg.Pool({ connectionString: url, max: Number(process.env.PG_POOL_MAX) || 10, idleTimeoutMillis: 10_000 });
 }
 
 /** Chạy fn trong một DB transaction (READ COMMITTED + khóa hàng FOR UPDATE). */

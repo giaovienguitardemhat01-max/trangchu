@@ -31,7 +31,7 @@ async function acceptInvitations(c: Tx, userId: string, storeId: string, claim: 
   const value = claim.provider === 'phone' ? claim.subject : (claim.email || '').toLowerCase();
   if (!value) return;
   const inv = await c.query(
-    `SELECT id, permissions FROM staff_invitations
+    `SELECT id, permissions, display_name FROM staff_invitations
      WHERE store_id=$1 AND provider=$2 AND identity_value=$3 AND status='pending' AND expires_at > now() FOR UPDATE`,
     [storeId, claim.provider, value],
   );
@@ -47,6 +47,8 @@ async function acceptInvitations(c: Tx, userId: string, storeId: string, claim: 
       [storeId, userId, row.permissions],
     );
     await c.query(`UPDATE staff_invitations SET status='accepted', accepted_user=$2 WHERE id=$1`, [row.id, userId]);
+    // Tên chủ quán ghi trong lời mời được dùng làm tên hiển thị nếu người đó chưa tự đặt tên.
+    if (row.display_name) await c.query(`UPDATE users SET display_name=$2 WHERE id=$1 AND onboarded_at IS NULL`, [userId, row.display_name]);
     await audit(c, { storeId, actorUserId: userId, action: 'staff.invitation_accepted', targetType: 'invitation', targetId: row.id });
   }
 }

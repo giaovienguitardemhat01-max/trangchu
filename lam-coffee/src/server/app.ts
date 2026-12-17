@@ -13,6 +13,7 @@ import { AppError } from './errors.js';
 import { createLimits, type Actor, type Ctx } from './context.js';
 import { createOtpProvider, DevConsoleOtp } from './auth/otpProviders.js';
 import { ensureStore } from './services/store.js';
+import { bootstrapOwnerFromEnv } from './services/bootstrap.js';
 import { registerAuthRoutes } from './routes/auth.js';
 import { registerCustomerRoutes } from './routes/customer.js';
 import { registerPosRoutes } from './routes/pos.js';
@@ -29,12 +30,14 @@ declare module 'fastify' {
 }
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const PUBLIC_DIR = path.resolve(here, '..', '..', 'public');
+// Có thể chỉ định qua biến môi trường khi chạy dạng serverless (bản đóng gói một file).
+const PUBLIC_DIR = process.env.LAM_PUBLIC_DIR || path.resolve(here, '..', '..', 'public');
 const require = createRequire(import.meta.url);
 
 export async function buildApp(cfg: Config, opts: { logger?: boolean } = {}) {
   const db = createPool(cfg.databaseUrl);
   const storeId = await ensureStore(db, cfg.storeName);
+  await bootstrapOwnerFromEnv(db, storeId);
   const ctx: Ctx = { db, cfg, storeId, otp: createOtpProvider(cfg), limits: createLimits() };
 
   const app = Fastify({
@@ -145,7 +148,9 @@ export async function buildApp(cfg: Config, opts: { logger?: boolean } = {}) {
     },
   });
   app.get('/vendor/jsQR.js', async (_req, reply) => {
-    return reply.type('application/javascript').header('Cache-Control', 'public, max-age=86400').sendFile('jsQR.js', path.dirname(require.resolve('jsqr/dist/jsQR.js')));
+    let dir: string;
+    try { dir = path.dirname(require.resolve('jsqr/dist/jsQR.js')); } catch { dir = path.join(PUBLIC_DIR, '..', 'vendor'); } // bản đóng gói serverless (deploy-dist/vendor)
+    return reply.type('application/javascript').header('Cache-Control', 'public, max-age=86400').sendFile('jsQR.js', dir);
   });
   const spa = async (req: FastifyRequest, reply: FastifyReply) => {
     reply.header('Cache-Control', 'no-cache');

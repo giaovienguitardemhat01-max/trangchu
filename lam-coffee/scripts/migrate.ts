@@ -4,7 +4,7 @@ import path from 'node:path';
 import pg from 'pg';
 import 'dotenv/config';
 
-const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'migrations');
+const dir = process.env.LAM_MIGRATIONS_DIR || path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'migrations');
 
 export async function migrate(url: string, log = console.log): Promise<void> {
   const client = new pg.Client({ connectionString: url });

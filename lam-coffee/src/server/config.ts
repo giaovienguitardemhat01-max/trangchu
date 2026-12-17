@@ -31,7 +31,8 @@ export function loadConfig(overrides: Partial<Config> = {}): Config {
     env,
     port: num(process.env.PORT, 3000),
     publicUrl: (process.env.PUBLIC_URL || 'http://localhost:3000').replace(/\/$/, ''),
-    databaseUrl: process.env.DATABASE_URL || '',
+    // Neon/Vercel Postgres có thể đặt tên biến là POSTGRES_URL.
+    databaseUrl: process.env.DATABASE_URL || process.env.POSTGRES_URL || '',
     storeName: process.env.STORE_NAME || 'LAM COFFEE',
     otpProvider: (process.env.OTP_PROVIDER as Config['otpProvider']) || 'dev_console',
     twilio: {

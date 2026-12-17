@@ -6,3 +6,4 @@ playwright-report/
 e2e/screenshots/*.png
 !e2e/screenshots/.gitkeep
 demo-single/
+deploy-dist/
