@@ -41,7 +41,7 @@ function rangePicker(cur, changeName) {
 }
 
 function kpis(k) {
-  return `<div class="grid four">${metric('Tiền khách nạp', money(k.topup), k.bonus ? `Tặng thêm ${money(k.bonus)}${k.reward ? ` (gồm ${money(k.reward)} thưởng nhiệm vụ)` : ' (khuyến mãi)'}. Không phải doanh thu` : 'Nạp đã xác nhận trong kỳ (không phải doanh thu)', 'coins', 't1')}${metric('Tiền sử dụng ròng', money(k.net_usage), `Trừ ${money(k.debit)} − hoàn ${money(k.refund)}`, 'card', 't2')}${metric('Số dư còn lại', money(k.total_balance), 'Nghĩa vụ trên toàn bộ thẻ (gồm thẻ khóa)', 'wallet', 't3')}${metric('Thành viên', num(k.members), `+${num(k.new_members)} mới trong kỳ`, 'users', 't4')}</div>`;
+  return `<div class="grid four">${metric('Tiền khách nạp', money(k.topup), k.bonus ? `Tặng thêm ${money(k.bonus)}${k.reward ? ` (gồm ${money(k.reward)} thưởng nhiệm vụ)` : ' (khuyến mãi)'}. Không phải doanh thu` : 'Nạp đã xác nhận trong kỳ (không phải doanh thu)', 'coins', 't1')}${metric('Tiền sử dụng ròng', money(k.net_usage), `Trừ ${money(k.debit)} − hoàn ${money(k.refund)}${k.vouchers_used ? ` · ${k.vouchers_used} voucher giảm ${money(k.discount)}` : ''}`, 'card', 't2')}${metric('Số dư còn lại', money(k.total_balance), 'Nghĩa vụ trên toàn bộ thẻ (gồm thẻ khóa)', 'wallet', 't3')}${metric('Thành viên', num(k.members), `+${num(k.new_members)} mới trong kỳ`, 'users', 't4')}</div>`;
 }
 
 function chart(series) {
@@ -438,16 +438,19 @@ function loyaltySettings(s) {
     <div class="field"><label for="tx${i}">Tặng thêm %</label><input id="tx${i}" name="tx${i}" inputmode="numeric" value="${t ? t.extra_percent : ''}"></div></div>`;
   return `<form data-form="loyaltySettings" novalidate class="section"><h3>Cấp độ thành viên</h3><p class="sub">Hạng tính theo tổng tiền khách đã nạp (không tính tiền tặng). % tặng thêm cộng vào ưu đãi ${s.bonus_percent || 0}% chung.</p>
     ${[0, 1, 2, 3, 4].map((i) => row(ts[i], i)).join('')}
-    <h3 class="section">Nhiệm vụ thưởng vào thẻ</h3><p class="sub">Hệ thống tự chấm sau mỗi lần khách thanh toán và cộng thưởng ngay. Mỗi nhiệm vụ thưởng một lần mỗi kỳ.</p>
+    <h3 class="section">Nhiệm vụ & voucher</h3><p class="sub">Hệ thống tự chấm sau mỗi lần khách thanh toán và trao thưởng ngay (mỗi nhiệm vụ một lần mỗi kỳ). Voucher có mức đơn tối thiểu để khách gọi thêm món, và hết hạn sau số ngày đã đặt.</p>
     ${ms.map((m) => `<div class="missedit"><label class="check"><input type="checkbox" name="me_${m.key}" ${m.enabled ? 'checked' : ''}> <span><b>${esc(m.title)}</b> · ${esc(m.period)}</span></label>
       <div class="grid${m.key === 'combo_month' ? ' three' : ''}">${m.key === 'visits_week' ? `<div class="field"><label>Số lần ghé / tuần</label><input name="mt_${m.key}" inputmode="numeric" value="${m.target}"></div>` : ''}${m.key === 'spend_month' ? `<div class="field"><label>Chi tiêu / tháng (đ)</label><input name="mt_${m.key}" inputmode="numeric" value="${num(m.target)}"></div>` : ''}${m.key === 'combo_month' ? `<div class="field"><label>Số đơn / tháng</label><input name="mt_${m.key}" inputmode="numeric" value="${m.target}"></div><div class="field"><label>Mỗi đơn từ (món)</label><input name="mi_${m.key}" inputmode="numeric" value="${m.min_items}"></div>` : ''}
-      <div class="field"><label>Thưởng (đ)</label><input name="mr_${m.key}" inputmode="numeric" value="${num(m.reward)}"></div></div></div>`).join('')}
+      <div class="field"><label>Loại thưởng</label><select name="mk_${m.key}"><option value="voucher" ${m.reward_type !== 'cash' ? 'selected' : ''}>Voucher giảm giá</option><option value="cash" ${m.reward_type === 'cash' ? 'selected' : ''}>Tiền vào thẻ</option></select></div>
+      <div class="field"><label>Giá trị (đ)</label><input name="mr_${m.key}" inputmode="numeric" value="${num(m.reward)}"></div>
+      <div class="field"><label>Voucher: đơn từ (đ)</label><input name="mo_${m.key}" inputmode="numeric" value="${num(m.min_order || 0)}"></div>
+      <div class="field"><label>Voucher: hạn dùng (ngày)</label><input name="md_${m.key}" inputmode="numeric" value="${m.valid_days || 7}"></div></div></div>`).join('')}
     <button class="btn full" type="submit">Lưu cấp độ & nhiệm vụ</button></form>`;
 }
 forms.loyaltySettings = async (f) => {
   const v = (n) => (f.elements.namedItem(n)?.value || '').replace(/[.\s,đ%]/g, '');
   const tiers = [0, 1, 2, 3, 4].map((i) => ({ name: (f.elements.namedItem('tn' + i)?.value || '').trim(), min_topup: Number(v('tm' + i) || 0), extra_percent: Number(v('tx' + i) || 0) })).filter((t, i) => t.name || i === 0);
-  const missions = (O().settings?.settings?.missions || []).map((m) => ({ key: m.key, enabled: !!f.elements.namedItem('me_' + m.key)?.checked, reward: Number(v('mr_' + m.key)), ...(f.elements.namedItem('mt_' + m.key) ? { target: Number(v('mt_' + m.key)) } : {}), ...(f.elements.namedItem('mi_' + m.key) ? { min_items: Number(v('mi_' + m.key)) } : {}) }));
+  const missions = (O().settings?.settings?.missions || []).map((m) => ({ key: m.key, enabled: !!f.elements.namedItem('me_' + m.key)?.checked, reward: Number(v('mr_' + m.key)), reward_type: f.elements.namedItem('mk_' + m.key)?.value || 'voucher', min_order: Number(v('mo_' + m.key) || 0), valid_days: Number(v('md_' + m.key) || 7), ...(f.elements.namedItem('mt_' + m.key) ? { target: Number(v('mt_' + m.key)) } : {}), ...(f.elements.namedItem('mi_' + m.key) ? { min_items: Number(v('mi_' + m.key)) } : {}) }));
   await busy(f.querySelector('button[type=submit]'), async () => {
     try { const saved = await patch('/api/admin/settings', { tiers, missions }); loadToken++; O().settings = saved; render(); toast('Đã lưu cấp độ & nhiệm vụ.'); await hooks.loadMe(); }
     catch (e) { toast(e.message, 'error'); }

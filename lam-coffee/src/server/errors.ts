@@ -3,7 +3,7 @@ export type ErrorCode =
   | 'CHECKOUT_EXPIRED' | 'AMOUNT_INVALID' | 'FORBIDDEN' | 'CONFLICT_BALANCE' | 'IDEMPOTENCY_CONFLICT'
   | 'AUTH_EXPIRED' | 'AUTH_REQUIRED' | 'NETWORK_UNKNOWN' | 'NOT_FOUND' | 'VALIDATION' | 'RATE_LIMITED'
   | 'OTP_INVALID' | 'OTP_EXPIRED' | 'OTP_TOO_MANY' | 'IDENTITY_CONFLICT' | 'CSRF' | 'ALREADY_REFUNDED'
-  | 'NOT_REFUNDABLE' | 'VERIFICATION_REQUIRED' | 'LIMIT_EXCEEDED' | 'REQUEST_NOT_PENDING'
+  | 'NOT_REFUNDABLE' | 'VERIFICATION_REQUIRED' | 'LIMIT_EXCEEDED' | 'REQUEST_NOT_PENDING' | 'VOUCHER_INVALID'
   | 'NOT_CONFIGURED' | 'INTERNAL' | 'AUTH_INVALID' | 'PASSWORD_CHANGE_REQUIRED';
 
 const MESSAGES: Record<ErrorCode, [number, string]> = {
@@ -11,6 +11,7 @@ const MESSAGES: Record<ErrorCode, [number, string]> = {
   CARD_LOCKED: [409, 'Thẻ đang bị khóa. Không thể giao dịch.'],
   QR_EXPIRED: [410, 'Mã QR đã hết hạn. Nhờ khách mở mã mới.'],
   QR_INVALID: [400, 'Mã QR không thuộc hệ thống LAM hoặc đã được sử dụng.'],
+  VOUCHER_INVALID: [409, 'Voucher không dùng được (đã dùng, hết hạn hoặc đơn chưa đủ mức tối thiểu).'],
   MENU_CHANGED: [409, 'Menu vừa thay đổi. Tải lại menu rồi chọn lại.'],
   CHECKOUT_CONSUMED: [409, 'Phiên quét này đã được dùng. Vui lòng quét lại mã của khách.'],
   CHECKOUT_EXPIRED: [410, 'Phiên quét đã hết hạn. Vui lòng quét lại mã của khách.'],

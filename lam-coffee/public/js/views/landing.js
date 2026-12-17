@@ -35,9 +35,9 @@ export function landingView() {
     <div class="ltiers">${tiers.map((t, i) => `<div class="panel ltier lv${i}"><div class="ltiername">${esc(t.name)}</div><small>${t.min_topup ? 'Tổng nạp từ ' + money(t.min_topup) : 'Khi mở thẻ'}</small><div class="ltierpct">${pct + t.extra_percent}%</div><small>tặng mỗi lần nạp${t.extra_percent ? ` (${pct}% + ${t.extra_percent}% hạng)` : ''}</small></div>`).join('')}</div>
     <p class="sub">Cấp độ tính theo tổng số tiền bạn đã nạp vào thẻ (không tính tiền được tặng) và tự lên hạng ngay khi đạt mức.</p></div></section>` : '';
   const ms = cfg.missions || [];
-  const missionSec = ms.length ? `<section class="lsec" id="nhiem-vu"><div class="lwrap"><div class="eyebrow">NHIỆM VỤ THÀNH VIÊN</div><h2>Ghé LAM thường xuyên, nhận thưởng vào thẻ.</h2>
-    <div class="lmissions">${ms.map((m) => `<div class="panel"><div class="lmreward">+${money(m.reward)}</div><h3>${esc(m.title)}</h3><p class="sub">${esc(m.desc)} · ${esc(m.period)}</p></div>`).join('')}</div>
-    <p class="sub">Thưởng tự cộng vào thẻ ngay khi hoàn thành. Xem tiến độ trong trang chủ tài khoản.</p></div></section>` : '';
+  const missionSec = ms.length ? `<section class="lsec" id="nhiem-vu"><div class="lwrap"><div class="eyebrow">NHIỆM VỤ THÀNH VIÊN</div><h2>Ghé LAM thường xuyên, nhận voucher.</h2>
+    <div class="lmissions">${ms.map((m) => `<div class="panel"><div class="lmreward">${m.reward_text && !m.reward_text.startsWith('+') ? '🎁 Voucher −' + money(m.reward) : '+' + money(m.reward)}</div><h3>${esc(m.title)}</h3><p class="sub">${esc(m.desc)} · ${esc(m.period)}</p><p class="sub">${esc(m.reward_text || '')}</p></div>`).join('')}</div>
+    <p class="sub">Voucher tự vào tài khoản ngay khi hoàn thành nhiệm vụ, dùng ở lần thanh toán tiếp theo trước ngày hết hạn. Xem tiến độ trong trang chủ tài khoản.</p></div></section>` : '';
   const promoSec = pct && ex.length ? `<section class="lsec lpromosec" id="uu-dai"><div class="lwrap"><div class="eyebrow">ƯU ĐÃI HIỆN TẠI</div><h2>Nạp bao nhiêu, tặng thêm ${pct}%.</h2>
     <div class="lpromogrid">${ex.map((n) => `<div class="panel"><small>Nạp</small><div class="money">${money(n)}</div><small>Nhận vào thẻ</small><div class="money lget">${money(n + gift(n))}</div><span class="chip">+${money(gift(n))}</span></div>`).join('')}</div>
     <p class="sub">Tiền tặng được cộng ngay khi nhân viên xác nhận đã nhận tiền nạp. Tiền tặng dùng để mua sản phẩm tại quán, không quy đổi thành tiền mặt. Chương trình có thể thay đổi theo thông báo của quán.</p></div></section>` : '';

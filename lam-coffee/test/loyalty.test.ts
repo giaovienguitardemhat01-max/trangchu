@@ -75,7 +75,7 @@ describe('Nạp tối thiểu + cấp độ thành viên', () => {
 
 describe('Nhiệm vụ', () => {
   it('Ly đầu tiên +10k; 3 đơn từ 2 món +30k; ghé 5 lần/tuần +20k; chi tiêu tháng +50k; không thưởng 2 lần', async () => {
-    await owner.patch('/api/admin/settings', { missions: DEFAULT_MISSIONS.map((m) => (m.key === 'spend_month' ? { ...m, target: 200_000 } : m)) });
+    await owner.patch('/api/admin/settings', { missions: DEFAULT_MISSIONS.map((m) => ({ ...m, reward_type: 'cash', ...(m.key === 'spend_month' ? { target: 200_000 } : {}) })) });
     const den = item('Đen (Nóng/Đá)'), tra = item("Trà Quýt Lam's");
     const r1 = await pay([{ id: den.id, qty: 1 }, { id: tra.id, qty: 1 }]); // 87k, combo 1
     expect(r1.status).toBe(201);
@@ -100,7 +100,7 @@ describe('Nhiệm vụ', () => {
 
   it('Thanh toán tại quầy cũng chấm nhiệm vụ; tắt nhiệm vụ thì không thưởng; đối soát vẫn khớp, tách riêng tiền thưởng', async () => {
     const c2 = await loginAs(env, SEED.customer2.phone);
-    await owner.patch('/api/admin/settings', { missions: DEFAULT_MISSIONS });
+    await owner.patch('/api/admin/settings', { missions: DEFAULT_MISSIONS.map((m) => ({ ...m, reward_type: 'cash' })) });
     const qr = await c2.post('/api/me/card/qr');
     const sc = await staff.post('/api/pos/scan', { payload: qr.json.payload });
     const d = await staff.post('/api/pos/transactions', { checkout_id: sc.json.checkout_id, kind: 'DEBIT', amount: 32000, items: [{ id: item('Đen (Nóng/Đá)').id, qty: 1 }] }, { 'idempotency-key': key() });

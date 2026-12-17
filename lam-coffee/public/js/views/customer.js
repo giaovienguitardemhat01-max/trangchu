@@ -19,7 +19,7 @@ export function customerTitle() {
 export async function loadCustomer(path) {
   const d = D();
   const jobs = [get('/api/me/wallet').then((w) => { d.wallet = w; })];
-  if (path === '/app' || path === '/app/topup' || path === '/app/card') jobs.push(get('/api/me/loyalty').then((l) => { d.loyalty = l; }).catch(() => undefined));
+  if (path === '/app' || path === '/app/topup' || path === '/app/card' || path === '/app/pay') jobs.push(get('/api/me/loyalty').then((l) => { d.loyalty = l; }).catch(() => undefined));
   if (path === '/app/history') jobs.push(get(`/api/me/transactions?page=${d.txPage}${d.txKind ? '&kind=' + d.txKind : ''}`).then((t) => { d.tx = t; }));
   await Promise.all(jobs);
   if (path === '/app') startHomePolling();
@@ -277,27 +277,45 @@ function payView(w, locked, lockedNote) {
     <div class="notice">Tiền được trừ ngay từ thẻ của bạn. Nhập nhầm số tiền? Báo nhân viên để quán hoàn lại vào thẻ.</div></div></div>`;
 }
 
+/** Tính tiền tự thanh toán: tổng hóa đơn (gross) − voucher = số tiền trừ thẻ (n). */
+function payCalc() {
+  const y = PY(), w = D().wallet;
+  const gross = /^\d+$/.test(y.amount) ? Number(y.amount) : 0;
+  const v = (D().loyalty?.vouchers || []).find((x) => x.id === y.voucherId && x.usable);
+  const vBad = v && gross && gross < v.min_order;
+  const disc = v && !vBad && gross > v.value ? v.value : 0;
+  const n = gross - disc;
+  const max = S.me.store.self_pay_max;
+  const msg = !gross ? 'Nhập đúng số tiền trên hóa đơn.' : vBad ? `Voucher chỉ dùng cho đơn từ ${money(v.min_order)}. Gọi thêm món để dùng voucher.` : n > w.balance ? `Số dư không đủ (còn ${money(w.balance)}). Nạp thêm tại quầy.` : max && n > max ? `Mỗi lần tự thanh toán tối đa ${money(max)}. Vui lòng thanh toán tại quầy.` : `${disc ? `Voucher giảm ${money(disc)} · ` : ''}Số dư sau thanh toán: ${money(w.balance - n)}`;
+  const ok = n > 0 && !vBad && n <= w.balance && !(max && n > max) && S.online;
+  return { gross, disc, n, msg, ok, v: disc ? v : null };
+}
+function voucherPick(list, cur, action) {
+  const us = (list || []).filter((x) => x.usable);
+  if (!us.length) return '';
+  return `<div class="field"><label>Dùng voucher</label><div class="vpick">${us.map((v) => `<button type="button" class="vchip${v.id === cur ? ' on' : ''}" data-action="${action}" data-id="${esc(v.id)}"><b>−${money(v.value)}</b><small>${v.min_order ? 'đơn từ ' + money(v.min_order) + ' · ' : ''}HSD ${dshortTime(v.expires_at)}</small></button>`).join('')}</div></div>`;
+}
+const dshortTime = (d) => new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit' }).format(new Date(d));
 function payForm(w) {
   const y = PY();
-  const n = /^\d+$/.test(y.amount) ? Number(y.amount) : 0;
-  const max = S.me.store.self_pay_max;
-  const msg = !n ? 'Nhập đúng số tiền trên hóa đơn.' : n > w.balance ? `Số dư không đủ (còn ${money(w.balance)}). Nạp thêm tại quầy.` : max && n > max ? `Mỗi lần tự thanh toán tối đa ${money(max)}. Vui lòng thanh toán tại quầy.` : `Số dư sau thanh toán: ${money(w.balance - n)}`;
-  const ok = n > 0 && n <= w.balance && !(max && n > max) && S.online;
+  const { n, msg, ok, disc, gross } = payCalc();
   const fromCart = payCart();
   return `<div class="panel" id="payform"><div class="headrow"><h2>${fromCart ? 'Thanh toán đơn món' : 'Nhập số tiền hóa đơn'}</h2><span class="chip">${esc(S.me.store?.name || 'LAM COFFEE')}</span></div>
     <div class="summary"><div><small>Thẻ</small><br><b class="cardcode">${esc(w.card.code)}</b></div><div style="text-align:right"><small>Số dư hiện tại</small><div class="money balance-good" style="font-size:24px">${money(w.balance)}</div></div></div>
     <div class="field section"><label for="payAmount">${fromCart ? 'Tổng tiền theo đơn món' : 'Số tiền'} (VNĐ)</label><input id="payAmount" class="amountbig" inputmode="numeric" autocomplete="off" value="${y.amount ? num(y.amount) : ''}" placeholder="45.000" data-input="payAmount" ${fromCart ? 'readonly aria-readonly="true"' : ''}></div>
     ${fromCart ? `<div class="orderlines">${cartLines('pay').map((l) => `${l.qty}× ${esc(l.item.name)}`).join(' · ')}</div>` : `<div class="quick four">${PAY_PRESETS.map((v) => `<button type="button" class="${String(v) === y.amount ? 'on' : ''}" data-action="payPreset" data-v="${v}">${num(v)}</button>`).join('')}</div>`}
+    ${voucherPick(D().loyalty?.vouchers, y.voucherId, 'payVoucher')}
     <div class="field"><label for="payNote">Số bàn / ghi chú (tuỳ chọn)</label><input id="payNote" maxlength="80" value="${esc(y.note)}" data-input="payNote" placeholder="Bàn 5 · 2 bạc xỉu"></div>
     <div class="notice ${ok || !n ? '' : 'error'}" id="payInfo">${esc(msg)}</div>
     ${y.err ? `<div class="notice error" role="alert">${esc(y.err)}</div>` : ''}
-    <button class="btn full" id="payBtn" data-action="payConfirm" ${ok ? '' : 'disabled'}>${n ? 'Thanh toán ' + money(n) : 'Thanh toán'}</button></div>`;
+    <button class="btn full" id="payBtn" data-action="payConfirm" ${ok ? '' : 'disabled'}>${gross ? 'Thanh toán ' + money(n) : 'Thanh toán'}</button>${disc ? `<p class="sub" style="text-align:center">Tổng hóa đơn ${money(gross)} − voucher ${money(disc)}</p>` : ''}</div>`;
 }
 
 function paidView(t) {
   return `<div class="paid" role="status"><div class="paidtick">${icon('check', 46)}</div><div class="paidlbl">ĐÃ THANH TOÁN</div>
     <div class="paidamt">${money(t.amount)}</div>${t.items?.length ? `<div class="paiditems">${t.items.map((l) => `${l.qty}× ${esc(l.name)}`).join('<br>')}</div>` : ''}<div class="paidname">${esc(S.me.user.display_name)} · <span class="cardcode">${esc(t.card_code || '')}</span></div>
     <div class="paidclock"><span class="livedot" aria-hidden="true"></span><span id="paidClock">${clockNow()}</span></div>
+    ${t.discount ? `<div class="paiditems">Voucher −${money(t.discount)}</div>` : ''}${t.vouchers_earned?.length ? `<div class="paidreward">${t.vouchers_earned.map((v) => `🎁 Nhận voucher <b>−${money(v.value)}</b> (${esc(v.title)})${v.min_order ? ` · đơn từ ${money(v.min_order)}` : ''} · HSD ${dshortTime(v.expires_at)}`).join('<br>')}</div>` : ''}
     ${t.rewards?.length ? `<div class="paidreward">${t.rewards.map((r) => `🎉 ${esc(String(r.note).replace('Thưởng nhiệm vụ: ', ''))}: <b>+${money(r.amount)}</b>`).join('<br>')}</div>` : ''}
     <div class="paidmeta">${esc(t.code)} · ${dt(t.created_at)}<br>Số dư còn ${money(t.rewards?.length ? t.rewards[t.rewards.length - 1].balance_after : t.balance_after)}</div>
     <div class="paidhint">Đưa màn hình này cho nhân viên xem</div>
@@ -310,22 +328,22 @@ function startPaidClock() {
 }
 
 function refreshPayUI() {
-  const y = PY(), w = D().wallet;
-  const n = /^\d+$/.test(y.amount) ? Number(y.amount) : 0;
-  const max = S.me.store.self_pay_max;
-  const ok = n > 0 && w && n <= w.balance && !(max && n > max) && S.online;
+  if (!D().wallet) return;
+  const { n, msg, ok, gross } = payCalc();
   const btn = document.getElementById('payBtn'), info = document.getElementById('payInfo');
-  if (btn) { btn.disabled = !ok; btn.textContent = n ? 'Thanh toán ' + money(n) : 'Thanh toán'; }
-  if (info && w) { info.textContent = !n ? 'Nhập đúng số tiền trên hóa đơn.' : n > w.balance ? `Số dư không đủ (còn ${money(w.balance)}). Nạp thêm tại quầy.` : max && n > max ? `Mỗi lần tự thanh toán tối đa ${money(max)}. Vui lòng thanh toán tại quầy.` : `Số dư sau thanh toán: ${money(w.balance - n)}`; info.classList.toggle('error', !!n && !ok); }
+  if (btn) { btn.disabled = !ok; btn.textContent = gross ? 'Thanh toán ' + money(n) : 'Thanh toán'; }
+  if (info) { info.textContent = msg; info.classList.toggle('error', !!gross && !ok); }
 }
+actions.payVoucher = (el) => { const y = PY(); y.voucherId = y.voucherId === el.dataset.id ? null : el.dataset.id; y.key = null; const f = document.getElementById('payform'); if (f) f.outerHTML = payForm(D().wallet); };
 inputs.payAmount = (el) => { if (payCart()) return; const y = PY(); y.amount = el.value.replace(/\D/g, '').replace(/^0+/, '').slice(0, 9); const shown = y.amount ? num(y.amount) : ''; if (el.value !== shown) el.value = shown; y.key = null; refreshPayUI(); };
 inputs.payNote = (el) => { PY().note = el.value; PY().key = null; };
 actions.payPreset = (el) => { const y = PY(); y.amount = el.dataset.v; y.key = null; render(); };
 actions.payConfirm = () => {
-  const y = PY(), w = D().wallet, n = Number(y.amount);
+  const y = PY(), w = D().wallet, { n, gross, disc } = payCalc();
   openModal('Xác nhận thanh toán', `<div class="lineitem"><span>Cửa hàng</span><b>${esc(S.me.store?.name || 'LAM COFFEE')}</b></div>
     ${payCart() ? `<div class="lineitem"><span>Đơn món</span><b style="text-align:right;font-weight:600">${cartLines('pay').map((l) => `${l.qty}× ${esc(l.item.name)}`).join('<br>')}</b></div>` : ''}
-    <div class="lineitem"><span>Số tiền</span><b style="font-size:22px">${money(n)}</b></div>
+    ${disc ? `<div class="lineitem"><span>Tổng hóa đơn</span><b>${money(gross)}</b></div><div class="lineitem"><span>Voucher</span><b class="plus">−${money(disc)}</b></div>` : ''}
+    <div class="lineitem"><span>Trừ thẻ</span><b style="font-size:22px">${money(n)}</b></div>
     <div class="lineitem"><span>Số dư sau</span><b>${money(w.balance - n)}</b></div>${y.note ? `<div class="lineitem"><span>Ghi chú</span><b>${esc(y.note)}</b></div>` : ''}
     <div class="notice">Kiểm tra đúng số tiền hóa đơn trước khi xác nhận.</div>
     <div class="actions"><button class="btn ghost" data-action="closeModal" style="flex:1">Hủy</button><button class="btn" id="payCommit" data-action="payCommit" style="flex:2">Trừ ${money(n)} từ thẻ</button></div>`);
@@ -335,15 +353,17 @@ actions.payCommit = async (el) => {
   y.key ||= newKey(); // giữ nguyên key khi thử lại => không bao giờ trừ hai lần
   await busy(el, async () => {
     try {
-      const r = await post('/api/me/pay', { amount: Number(y.amount), note: y.note || undefined, items: payCart() ? cartOrder('pay') : undefined }, { 'Idempotency-Key': y.key }, 20000);
+      const pc = payCalc();
+      const r = await post('/api/me/pay', { amount: pc.n, note: y.note || undefined, items: payCart() ? cartOrder('pay') : undefined, voucher_id: pc.v ? pc.v.id : undefined }, { 'Idempotency-Key': y.key }, 20000);
       closeModal();
       clearCart('pay');
-      Object.assign(y, { done: r.receipt, amount: '', note: '', key: null, err: '' });
+      Object.assign(y, { done: r.receipt, amount: '', note: '', key: null, err: '', voucherId: null });
       render(); startPaidClock(); hooks.refresh();
     } catch (e) {
       closeModal();
       y.err = e.code === 'NETWORK_UNKNOWN' ? 'Mất kết nối, chưa rõ đã trừ tiền chưa. Bấm Thanh toán lại: hệ thống tự nhận ra và KHÔNG trừ hai lần.' : e.message;
       if (e.code !== 'NETWORK_UNKNOWN') y.key = null;
+      if (e.code === 'VOUCHER_INVALID') { y.voucherId = null; try { D().loyalty = await get('/api/me/loyalty'); } catch { /* bỏ qua */ } }
       if (e.code === 'MENU_CHANGED') { try { await loadMenu(true); } catch { /* bỏ qua */ } onCart.pay(); }
       render();
     }
@@ -361,9 +381,10 @@ function loyaltyPanels(L) {
     <div class="tierlist">${L.tiers.map((x, i) => `<div class="${x.name === t.name ? 'on' : ''}"><b>${esc(x.name)}</b><small>${x.min_topup ? 'từ ' + money(x.min_topup) : 'khi mở thẻ'}</small><small>${x.extra_percent ? '+' + x.extra_percent + '% khi nạp' : (i ? '' : 'ưu đãi chung')}</small></div>`).join('')}</div></div>`;
   const ms = L.missions || [];
   const missionPanel = ms.length ? `<div class="panel"><div class="headrow"><h2>Nhiệm vụ</h2>${L.rewards_total ? `<span class="chip">Đã nhận ${money(L.rewards_total)}</span>` : ''}</div>
-    ${ms.map((m) => { const pc = Math.round((m.progress / m.target) * 100); const money1 = m.key === 'spend_month'; return `<div class="mission${m.done ? ' done' : ''}"><div class="mtop"><div><b>${esc(m.title)}</b><br><small>${esc(m.period)} · ${esc(m.desc)}</small></div><span class="mreward">${m.done ? '✓ Đã nhận' : '+' + money(m.reward)}</span></div>
-      <div class="progress"><span style="width:${pc}%"></span></div><small class="mcount">${money1 ? `${money(m.progress)} / ${money(m.target)}` : `${m.progress} / ${m.target}`}</small></div>`; }).join('')}
-    <div class="notice">Thưởng cộng thẳng vào thẻ ngay khi bạn hoàn thành (thanh toán tại quầy hoặc tự thanh toán bằng mã QR quán).</div></div>` : '';
+    ${ms.map((m) => { const pc = Math.round((m.progress / m.target) * 100); const money1 = m.key === 'spend_month'; return `<div class="mission${m.done ? ' done' : ''}"><div class="mtop"><div><b>${esc(m.title)}</b><br><small>${esc(m.period)} · ${esc(m.desc)}</small></div><span class="mreward">${m.done ? '✓ Đã nhận' : m.reward_type === 'cash' ? '+' + money(m.reward) : '🎁 −' + money(m.reward)}</span></div>
+      <div class="progress"><span style="width:${pc}%"></span></div><small class="mcount">${money1 ? `${money(m.progress)} / ${money(m.target)}` : `${m.progress} / ${m.target}`} · ${esc(m.reward_text || '')}</small></div>`; }).join('')}
+    ${voucherList(L.vouchers)}
+    <div class="notice">Hoàn thành nhiệm vụ là nhận thưởng ngay. Voucher dùng khi thanh toán tại quầy (đưa mã QR thẻ) hoặc khi tự thanh toán bằng mã QR quán, trước ngày hết hạn.</div></div>` : '';
   return `<div class="grid section">${tierPanel}${missionPanel}</div>`;
 }
 
@@ -379,3 +400,8 @@ function bankPanel(q) {
     <div class="notice">Bạn tự nhập số tiền muốn nạp trong app ngân hàng${S.me.store?.topup_min ? ` (tối thiểu ${money(S.me.store.topup_min)} để được cộng vào thẻ)` : ''}. Chuyển xong, báo nhân viên quầy: quầy kiểm tra tiền đã vào tài khoản rồi mới cộng vào thẻ (kèm ưu đãi). Mã này không tự cộng tiền.</div></div>`;
 }
 actions.copyText = async (el) => { try { await navigator.clipboard.writeText(el.dataset.v); toast('Đã sao chép ' + el.dataset.v); } catch { toast('Không sao chép được. Hãy chép tay: ' + el.dataset.v, 'error'); } };
+
+function voucherList(vs) {
+  if (!vs?.length) return '';
+  return `<h3 class="section">Voucher của bạn</h3><div class="vlist">${vs.map((v) => { const days = Math.ceil((new Date(v.expires_at) - Date.now()) / 86400000); return `<div class="voucher${v.usable ? '' : ' off'}"><div class="vval">−${money(v.value)}</div><div><b>${esc(v.title)}</b><br><small>${v.min_order ? 'Đơn từ ' + money(v.min_order) + ' · ' : ''}${v.usable ? (days <= 1 ? '<b class="vsoon">Hết hạn hôm nay</b>' : `Còn ${days} ngày (HSD ${dshortTime(v.expires_at)})`) : v.status === 'used' ? 'Đã dùng' : 'Đã hết hạn'}</small></div></div>`; }).join('')}</div>`;
+}

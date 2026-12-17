@@ -59,6 +59,10 @@ function evaluate() {
   if (c.card.status !== 'active') return { ok: false, msg: 'Thẻ bị khóa. Không thể giao dịch.', bad: true };
   if (p.mode === 'DEBIT' && !c.debit_allowed) return { ok: false, msg: 'Tra cứu bằng mã thẻ không có mã xác nhận: chỉ được nạp tiền. Để trừ tiền, quét QR hoặc nhập mã xác nhận 6 số trên màn hình khách.', bad: true };
   if (!(n > 0)) return { ok: false, msg: raw ? 'Số tiền phải là số nguyên dương (VNĐ).' : 'Nhập số tiền để kiểm tra số dư sau giao dịch.' };
+  const v = p.mode === 'DEBIT' ? (c.vouchers || []).find((x) => x.id === p.voucherId) : null;
+  if (v && n < v.min_order) return { ok: false, msg: `Voucher chỉ dùng cho đơn từ ${money(v.min_order)} (đơn hiện tại ${money(n)}). Gợi ý khách gọi thêm món, hoặc bỏ chọn voucher.`, bad: true };
+  if (v && n <= v.value) return { ok: false, msg: 'Đơn phải lớn hơn giá trị voucher.', bad: true };
+  if (v) { const ch = n - v.value; if (ch > c.balance) return { ok: false, msg: `Số dư không đủ. Thiếu ${money(ch - c.balance)}.`, bad: true }; return { ok: true, n: ch, gross: n, disc: v.value, v, bonus: 0, after: c.balance - ch, msg: `Tổng ${money(n)} − voucher ${money(v.value)} = trừ thẻ ${money(ch)}. Số dư sau: ${money(c.balance - ch)}` }; }
   if (p.mode === 'DEBIT' && n > c.balance) return { ok: false, msg: `Số dư không đủ. Thiếu ${money(n - c.balance)}.`, bad: true };
   if (p.mode === 'TOPUP' && S.me.store?.topup_min && n < S.me.store.topup_min) return { ok: false, msg: `Nạp tối thiểu ${money(S.me.store.topup_min)}.`, bad: true };
   const eb = p.mode === 'TOPUP' ? estimateBonus(S.me.store, n, c.tier?.total_topup || 0) : { amount: 0, pct: 0 };
@@ -88,7 +92,7 @@ function cardSummary(c) {
 }
 
 function receiptBox(r) {
-  return `<div class="receipt" role="status" data-testid="receipt"><span class="tick">${icon('check')}</span><div><b>${r.kind === 'DEBIT' ? 'Thanh toán thành công!' : 'Nạp tiền thành công!'}</b><br>${r.kind === 'DEBIT' ? 'Đã trừ' : 'Đã nạp'} <b>${money(r.amount)}</b> · ${esc(r.card_code)}${orderLinesHTML(r.items)}${r.bonus ? `<br>Tặng thêm <b>${money(r.bonus.amount)}</b> (khuyến mãi)` : ''}${r.rewards?.length ? r.rewards.map((x) => `<br>🎉 ${esc(String(x.note).replace('Thưởng nhiệm vụ: ', 'Nhiệm vụ: '))} <b>+${money(x.amount)}</b>`).join('') : ''}<br>Số dư mới: <b data-testid="receipt-balance">${money(r.bonus ? r.bonus.balance_after : r.rewards?.length ? r.rewards[r.rewards.length - 1].balance_after : r.balance_after)}</b><br><small>${esc(r.code)} · ${dt(r.created_at)}</small></div></div>
+  return `<div class="receipt" role="status" data-testid="receipt"><span class="tick">${icon('check')}</span><div><b>${r.kind === 'DEBIT' ? 'Thanh toán thành công!' : 'Nạp tiền thành công!'}</b><br>${r.kind === 'DEBIT' ? 'Đã trừ' : 'Đã nạp'} <b>${money(r.amount)}</b> · ${esc(r.card_code)}${orderLinesHTML(r.items)}${r.bonus ? `<br>Tặng thêm <b>${money(r.bonus.amount)}</b> (khuyến mãi)` : ''}${r.discount ? `<br>Voucher −${money(r.discount)}` : ''}${r.vouchers_earned?.length ? r.vouchers_earned.map((v) => `<br>🎁 Khách nhận voucher −${money(v.value)} (${esc(v.title)})`).join('') : ''}${r.rewards?.length ? r.rewards.map((x) => `<br>🎉 ${esc(String(x.note).replace('Thưởng nhiệm vụ: ', 'Nhiệm vụ: '))} <b>+${money(x.amount)}</b>`).join('') : ''}<br>Số dư mới: <b data-testid="receipt-balance">${money(r.bonus ? r.bonus.balance_after : r.rewards?.length ? r.rewards[r.rewards.length - 1].balance_after : r.balance_after)}</b><br><small>${esc(r.code)} · ${dt(r.created_at)}</small></div></div>
     <button class="btn full section" data-action="nextTx">Giao dịch tiếp theo</button>`;
 }
 
@@ -112,6 +116,7 @@ function txPanel(isLookup) {
       ${p.method === 'bank_transfer_verified' ? `<p class="sub">Khách chuyển qua mã QR của quán thường ghi nội dung <b>LAM ${esc(c.card.code)}</b>. Mở app ngân hàng của quán, thấy tiền vào rồi mới xác nhận.</p>` : ''}
       <div class="field"><label for="ref">Mã tham chiếu (nếu có)</label><input id="ref" maxlength="80" value="${esc(p.ref)}" data-input="ref" placeholder="Mã GD ngân hàng / số phiếu"></div>` :
       `<div class="field"><label for="note">Mã hóa đơn / ghi chú (tuỳ chọn)</label><input id="note" maxlength="200" value="${esc(p.note)}" data-input="note" placeholder="HD-0123"></div>`}
+    ${p.mode === 'DEBIT' && c.debit_allowed && c.vouchers?.length ? `<div class="field"><label>Voucher của khách</label><div class="vpick">${c.vouchers.map((v) => `<button type="button" class="vchip${v.id === p.voucherId ? ' on' : ''}" data-action="posVoucher" data-id="${esc(v.id)}"><b>−${money(v.value)}</b><small>${v.min_order ? 'đơn từ ' + money(v.min_order) + ' · ' : ''}${esc(v.title)}</small></button>`).join('')}</div></div>` : ''}
     <div class="notice ${ev.bad ? 'error' : ''}" id="amountInfo" aria-live="polite">${esc(ev.msg)}</div>
     <button id="confirmBtn" class="btn full" ${ev.ok && S.online ? '' : 'disabled'} data-action="openConfirm">${p.mode === 'DEBIT' ? `Thanh toán${ev.ok ? ' ' + money(ev.n) : ''}` : `Nạp${ev.ok ? ' ' + money(ev.n) : ' tiền'}`}</button></div>`;
 }
@@ -151,7 +156,7 @@ export function presetMode(mode) { const p = P(); Object.assign(p, { checkout: n
 
 function setCheckout(c) {
   const p = P();
-  Object.assign(p, { checkout: c, amount: useCart() ? String(cartTotal('pos')) : '', ref: '', note: '', topupRequestId: null, receipt: null, camError: '' });
+  Object.assign(p, { checkout: c, amount: useCart() ? String(cartTotal('pos')) : '', ref: '', note: '', topupRequestId: null, receipt: null, camError: '', voucherId: null });
   // Giữ chế độ đang chọn (vd. chủ quán bấm "Nạp tiền cho khách"); chưa xác minh khách thì chỉ nạp được.
   if (!c.debit_allowed && can('pos.topup')) p.mode = 'TOPUP';
   else if (!can(p.mode === 'TOPUP' ? 'pos.topup' : 'pos.debit')) p.mode = can('pos.debit') ? 'DEBIT' : 'TOPUP';
@@ -221,6 +226,7 @@ inputs.ref = (el) => { P().ref = el.value; };
 inputs.note = (el) => { P().note = el.value; };
 changes.method = (el) => { P().method = el.value; const tx = document.getElementById('txpanel'); if (tx) tx.outerHTML = txPanel(S.path === '/pos/lookup'); };
 actions.preset = (el) => { const p = P(); p.amount = el.dataset.v; p.topupRequestId = null; render(); };
+actions.posVoucher = (el) => { const p = P(); p.voucherId = p.voucherId === el.dataset.id ? null : el.dataset.id; const tx = document.getElementById('txpanel'); if (tx) tx.outerHTML = txPanel(false); };
 actions.posMode = (el) => { const p = P(); p.mode = el.dataset.mode; p.amount = useCart() ? String(cartTotal('pos')) : ''; p.topupRequestId = null; render(); };
 actions.useRequest = (el) => { const p = P(); p.amount = el.dataset.amount; p.topupRequestId = el.dataset.id; render(); };
 
@@ -233,6 +239,7 @@ function confirmBody(err) {
   return `<div class="lineitem"><span>Khách hàng</span><b>${esc(c.customer.display_name)}</b></div>
     <div class="lineitem"><span>Mã thẻ</span><b class="cardcode">${esc(c.card.code)}</b></div>
     <div class="lineitem"><span>Số dư trước</span><b>${money(preview.balance_before)}</b></div>
+    ${preview.discount ? `<div class="lineitem"><span>Tổng hóa đơn</span><b>${money(preview.gross)}</b></div><div class="lineitem"><span>Voucher</span><b class="plus">−${money(preview.discount)}</b></div>` : ''}
     ${preview.items?.length ? `<div class="lineitem"><span>Đơn món</span><b style="text-align:right;font-weight:600">${preview.items.map((l) => `${l.qty}× ${esc(l.name)}`).join('<br>')}</b></div>` : ''}
     <div class="lineitem"><span>${body.kind === 'DEBIT' ? 'Số tiền trừ' : 'Số tiền nạp'}</span><b style="font-size:20px">${money(body.amount)}</b></div>
     ${preview.bonus ? `<div class="lineitem"><span>Tặng khi nạp (${preview.bonus_percent || ''}%${preview.tier_after ? ' · hạng ' + esc(preview.tier_after) : ''})</span><b class="plus">+${money(preview.bonus)}</b></div>` : ''}
@@ -248,7 +255,7 @@ actions.openConfirm = async (el) => {
   if (!ev.ok || !c) return;
   const body = { checkout_id: c.checkout_id, kind: p.mode, amount: ev.n };
   if (p.mode === 'TOPUP') Object.assign(body, { payment_method: p.method, external_reference: p.ref || undefined, topup_request_id: p.topupRequestId || undefined });
-  else { if (p.note) body.note = p.note; if (useCart()) body.items = cartOrder('pos'); }
+  else { if (p.note) body.note = p.note; if (useCart()) body.items = cartOrder('pos'); if (ev.v) body.voucher_id = ev.v.id; }
   await busy(el, async () => {
     try {
       const preview = await post('/api/pos/transactions/preview', body);
@@ -262,7 +269,8 @@ actions.openConfirm = async (el) => {
 function handleTxError(e) {
   const p = P();
   if (e.code === 'MENU_CHANGED') { toast(e.message, 'error'); loadMenu(true).then(() => { onCart.pos(); render(); }).catch(() => undefined); return; }
-  if (['CARD_LOCKED', 'INSUFFICIENT_BALANCE', 'CHECKOUT_CONSUMED', 'CHECKOUT_EXPIRED', 'CONFLICT_BALANCE'].includes(e.code)) {
+  if (e.code === 'VOUCHER_INVALID') p.voucherId = null;
+  if (['VOUCHER_INVALID', 'CARD_LOCKED', 'INSUFFICIENT_BALANCE', 'CHECKOUT_CONSUMED', 'CHECKOUT_EXPIRED', 'CONFLICT_BALANCE'].includes(e.code)) {
     toast(e.message, 'error');
     if (p.checkout) get('/api/pos/checkouts/' + p.checkout.checkout_id).then((c) => { p.checkout = c; render(); }).catch(() => undefined);
   } else toast(e.message, 'error');
@@ -284,6 +292,7 @@ actions.commit = async (el) => {
 function onCommitted(receipt) {
   const p = P();
   pending = null;
+  p.voucherId = null;
   if (receipt.kind === 'DEBIT') clearCart('pos');
   closeModal();
   Object.assign(p, { receipt, amount: '', note: '', ref: '', topupRequestId: null });

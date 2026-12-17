@@ -6,7 +6,7 @@ import { parseAmount } from '../money.js';
 import { maskPhone } from '../phone.js';
 import type { Actor, Ctx } from '../context.js';
 import { getStore } from './store.js';
-import { awardMissions } from './loyalty.js';
+import { awardMissions, lockVoucher, markVoucherUsed } from './loyalty.js';
 import { normalizeOrder, orderSummary, priceOrder } from './menu.js';
 import { postTransaction, runIdempotent, validateIdempotencyKey } from './ledger.js';
 
@@ -15,12 +15,13 @@ import { postTransaction, runIdempotent, validateIdempotencyKey } from './ledger
  * Không có rủi ro tiêu tiền của người khác; rủi ro là khách nhập thiếu tiền hóa đơn -> nhân viên đối chiếu màn hình
  * thành công (đồng hồ chạy) và danh sách "Khách vừa tự thanh toán" ở quầy.
  */
-export async function selfPay(ctx: Ctx, actor: Actor, idemKey: unknown, body: { amount?: unknown; note?: unknown; items?: unknown }) {
+export async function selfPay(ctx: Ctx, actor: Actor, idemKey: unknown, body: { amount?: unknown; note?: unknown; items?: unknown; voucher_id?: unknown }) {
   const key = validateIdempotencyKey(idemKey);
   const amount = parseAmount(body.amount);
   const note = typeof body.note === 'string' && body.note.trim() ? body.note.trim().slice(0, 80) : null;
   const items = normalizeOrder(body.items);
-  const hash = requestHash({ op: 'self_pay', amount, note, items });
+  const voucherId = typeof body.voucher_id === 'string' && /^[0-9a-f-]{36}$/.test(body.voucher_id) ? body.voucher_id : null;
+  const hash = requestHash({ op: 'self_pay', amount, note, items, voucherId });
   return runIdempotent(ctx.db, actor.userId, key, hash, () =>
     withTx(ctx.db, async (c) => {
       const { settings } = await getStore(c, ctx.storeId);
@@ -36,13 +37,15 @@ export async function selfPay(ctx: Ctx, actor: Actor, idemKey: unknown, body: { 
       if (!row) throw new AppError('NOT_FOUND');
       const card = await c.query('SELECT status FROM cards WHERE id=$1 FOR SHARE', [row.card_id]);
       if (card.rows[0].status !== 'active') throw new AppError('CARD_LOCKED');
-      const lines = items ? await priceOrder(c, ctx.storeId, items, amount) : null;
-      const detail = [lines ? orderSummary(lines) : null, note].filter(Boolean).join(' · ');
+      const vc = voucherId ? await lockVoucher(c, row.wallet_id, voucherId, amount) : null;
+      const lines = items ? await priceOrder(c, ctx.storeId, items, vc ? vc.gross : amount) : null;
+      const detail = [lines ? orderSummary(lines) : null, vc ? `Voucher −${vc.value}` : null, note].filter(Boolean).join(' · ');
       const txId = await postTransaction(c, {
         storeId: ctx.storeId, walletId: row.wallet_id, cardId: row.card_id, actorUserId: actor.userId, kind: 'DEBIT', amount,
-        idempotencyKey: key, requestHash: hash, note: detail ? `Khách tự thanh toán · ${detail}`.slice(0, 200) : 'Khách tự thanh toán (QR quán)', items: lines,
+        idempotencyKey: key, requestHash: hash, note: detail ? `Khách tự thanh toán · ${detail}`.slice(0, 200) : 'Khách tự thanh toán (QR quán)', items: lines, voucherId: vc?.id ?? null, discount: vc?.value ?? null,
         channel: 'self', requestId: actor.requestId, ip: actor.ip,
       });
+      if (vc) await markVoucherUsed(c, vc.id, txId);
       await awardMissions(c, { storeId: ctx.storeId, walletId: row.wallet_id, cardId: row.card_id, actorUserId: actor.userId, debitTxId: txId, idempotencyKey: key, requestHash: hash, requestId: actor.requestId, ip: actor.ip });
       return txId;
     }),

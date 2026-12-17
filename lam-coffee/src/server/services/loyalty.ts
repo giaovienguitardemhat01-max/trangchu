@@ -55,12 +55,13 @@ export function validateTiers(v: unknown): Tier[] {
 
 // ---------------- Nhiệm vụ ----------------
 export type MissionKey = 'first_purchase' | 'visits_week' | 'spend_month' | 'combo_month';
-export interface Mission { key: MissionKey; enabled: boolean; reward: number; target?: number; min_items?: number }
+export interface Mission { key: MissionKey; enabled: boolean; reward: number; target?: number; min_items?: number; reward_type?: 'voucher' | 'cash'; min_order?: number; valid_days?: number }
+// Mặc định thưởng VOUCHER có hạn dùng, kèm mức đơn tối thiểu để khách gọi thêm món (upsell).
 export const DEFAULT_MISSIONS: Mission[] = [
-  { key: 'first_purchase', enabled: true, reward: 10_000 },
-  { key: 'visits_week', enabled: true, target: 5, reward: 20_000 },
-  { key: 'spend_month', enabled: true, target: 1_000_000, reward: 50_000 },
-  { key: 'combo_month', enabled: true, target: 3, min_items: 2, reward: 30_000 },
+  { key: 'first_purchase', enabled: true, reward: 10_000, reward_type: 'voucher', min_order: 50_000, valid_days: 7 },
+  { key: 'visits_week', enabled: true, target: 5, reward: 20_000, reward_type: 'voucher', min_order: 80_000, valid_days: 7 },
+  { key: 'spend_month', enabled: true, target: 1_000_000, reward: 50_000, reward_type: 'voucher', min_order: 150_000, valid_days: 14 },
+  { key: 'combo_month', enabled: true, target: 3, min_items: 2, reward: 30_000, reward_type: 'voucher', min_order: 100_000, valid_days: 7 },
 ];
 const KEYS: MissionKey[] = ['first_purchase', 'visits_week', 'spend_month', 'combo_month'];
 export const missionsOf = (s: StoreSettings): Mission[] => {
@@ -68,7 +69,13 @@ export const missionsOf = (s: StoreSettings): Mission[] => {
   return DEFAULT_MISSIONS.map((d) => ({ ...d, ...(cur.find((m) => m.key === d.key) || {}) }));
 };
 const fmt = (n: number) => new Intl.NumberFormat('vi-VN').format(n);
+export function rewardText(m: Mission) {
+  return m.reward_type === 'cash' ? `+${fmt(m.reward)} đ vào thẻ` : `Voucher giảm ${fmt(m.reward)} đ${m.min_order ? ` cho đơn từ ${fmt(m.min_order)} đ` : ''} · dùng trong ${m.valid_days} ngày`;
+}
 export function missionText(m: Mission) {
+  return { ...missionTitle(m), reward_text: rewardText(m) };
+}
+function missionTitle(m: Mission) {
   switch (m.key) {
     case 'first_purchase': return { title: 'Ly đầu tiên bằng thẻ', desc: 'Thanh toán lần đầu bằng thẻ LAM', period: 'Một lần' };
     case 'visits_week': return { title: `Ghé quán ${m.target} lần trong tuần`, desc: `Thanh toán bằng thẻ ${m.target} lần trong một tuần (thứ Hai – Chủ nhật)`, period: 'Mỗi tuần' };
@@ -83,7 +90,12 @@ export function validateMissions(v: unknown): Mission[] {
     const d = DEFAULT_MISSIONS.find((x) => x.key === key)!;
     const x = v.find((m) => m?.key === key) || d;
     const int = (n: unknown, lo: number, hi: number, label: string) => { const k = Number(n); if (!Number.isSafeInteger(k) || k < lo || k > hi) throw new AppError('VALIDATION', `${label} không hợp lệ.`); return k; };
-    const m: Mission = { key, enabled: x.enabled !== false, reward: int(x.reward ?? d.reward, 1000, 1_000_000, 'Tiền thưởng nhiệm vụ (1.000 – 1.000.000 đ)') };
+    const m: Mission = { key, enabled: x.enabled !== false, reward: int(x.reward ?? d.reward, 1000, 1_000_000, 'Giá trị thưởng nhiệm vụ (1.000 – 1.000.000 đ)'), reward_type: x.reward_type === 'cash' ? 'cash' : 'voucher' };
+    if (m.reward_type === 'voucher') {
+      m.min_order = int(x.min_order ?? d.min_order, 0, 10_000_000, 'Đơn tối thiểu để dùng voucher');
+      m.valid_days = int(x.valid_days ?? d.valid_days, 1, 365, 'Số ngày hạn dùng voucher (1 – 365)');
+      if (m.min_order && m.min_order <= m.reward) throw new AppError('VALIDATION', 'Đơn tối thiểu phải lớn hơn giá trị voucher.');
+    }
     if (key === 'visits_week') m.target = int(x.target ?? d.target, 2, 50, 'Số lần ghé trong tuần');
     if (key === 'spend_month') m.target = int(x.target ?? d.target, 10_000, 100_000_000, 'Mức chi tiêu trong tháng');
     if (key === 'combo_month') { m.target = int(x.target ?? d.target, 1, 50, 'Số đơn trong tháng'); m.min_items = int(x.min_items ?? d.min_items, 2, 20, 'Số món mỗi đơn'); }
@@ -137,12 +149,21 @@ export async function awardMissions(c: Tx, p: { storeId: string; walletId: strin
     if (m.done || m.progress < m.target) continue;
     const placeholder = await c.query('SELECT 1 FROM mission_completions WHERE wallet_id=$1 AND mission_key=$2 AND period=$3', [p.walletId, m.key, m.period_key]);
     if (placeholder.rows[0]) continue;
-    const txId = await postTransaction(c, {
-      storeId: p.storeId, walletId: p.walletId, cardId: p.cardId, actorUserId: p.actorUserId, kind: 'BONUS', amount: m.reward,
-      idempotencyKey: `${p.idempotencyKey}:m:${m.key}`, requestHash: p.requestHash, originalTxId: p.debitTxId, missionKey: m.key,
-      note: `Thưởng nhiệm vụ: ${m.title}`, requestId: p.requestId, ip: p.ip,
-    });
-    await c.query('INSERT INTO mission_completions(wallet_id, mission_key, period, tx_id, reward) VALUES ($1,$2,$3,$4,$5)', [p.walletId, m.key, m.period_key, txId, m.reward]);
+    if (m.reward_type === 'cash') {
+      const txId = await postTransaction(c, {
+        storeId: p.storeId, walletId: p.walletId, cardId: p.cardId, actorUserId: p.actorUserId, kind: 'BONUS', amount: m.reward,
+        idempotencyKey: `${p.idempotencyKey}:m:${m.key}`, requestHash: p.requestHash, originalTxId: p.debitTxId, missionKey: m.key,
+        note: `Thưởng nhiệm vụ: ${m.title}`, requestId: p.requestId, ip: p.ip,
+      });
+      await c.query('INSERT INTO mission_completions(wallet_id, mission_key, period, tx_id, reward) VALUES ($1,$2,$3,$4,$5)', [p.walletId, m.key, m.period_key, txId, m.reward]);
+    } else {
+      const v = await c.query(
+        `INSERT INTO vouchers(store_id, wallet_id, mission_key, title, value, min_order, expires_at, earned_tx_id)
+         VALUES ($1,$2,$3,$4,$5,$6, now() + make_interval(days => $7), $8) RETURNING id`,
+        [p.storeId, p.walletId, m.key, m.title, m.reward, m.min_order || 0, m.valid_days || 7, p.debitTxId],
+      );
+      await c.query('INSERT INTO mission_completions(wallet_id, mission_key, period, voucher_id, reward) VALUES ($1,$2,$3,$4,$5)', [p.walletId, m.key, m.period_key, v.rows[0].id, m.reward]);
+    }
     out.push({ key: m.key, title: m.title, amount: m.reward });
   }
   return out;
@@ -156,5 +177,34 @@ export async function myLoyalty(ctx: Ctx, actor: Actor) {
   const tier = await walletTier(ctx.db, settings, w.rows[0].id);
   const missions = await missionProgress(ctx.db, ctx.storeId, settings, w.rows[0].id);
   const earned = await ctx.db.query('SELECT COALESCE(sum(reward),0)::bigint AS n, count(*)::int AS c FROM mission_completions WHERE wallet_id=$1', [w.rows[0].id]);
-  return { tier, tiers: tiersOf(settings), bonus_percent: settings.bonus_percent, missions, rewards_total: Number(earned.rows[0].n), rewards_count: earned.rows[0].c };
+  return { tier, tiers: tiersOf(settings), bonus_percent: settings.bonus_percent, missions, rewards_total: Number(earned.rows[0].n), rewards_count: earned.rows[0].c, vouchers: await walletVouchers(ctx.db, w.rows[0].id, true) };
+}
+
+// ---------------- Voucher ----------------
+const V_COLS = 'id, title, value, min_order, expires_at, status, used_at, created_at';
+/** Voucher còn dùng được của ví (hoặc cả đã dùng/hết hạn gần đây khi all=true). */
+export async function walletVouchers(c: Tx | pg.Pool, walletId: string, all = false) {
+  const r = await c.query(
+    `SELECT ${V_COLS}, (status='active' AND expires_at > now()) AS usable FROM vouchers WHERE wallet_id=$1
+     ${all ? "AND (status='active' OR used_at > now() - interval '30 days') AND expires_at > now() - interval '30 days'" : "AND status='active' AND expires_at > now()"}
+     ORDER BY (status='active' AND expires_at > now()) DESC, expires_at LIMIT 30`,
+    [walletId],
+  );
+  return r.rows.map((v) => ({ ...v, value: Number(v.value), min_order: Number(v.min_order) }));
+}
+
+/**
+ * Dùng voucher trong cùng DB transaction với giao dịch trừ tiền: khóa voucher, kiểm tra còn hạn, đúng ví,
+ * tổng hóa đơn ≥ mức tối thiểu. Trả về số tiền giảm. Số tiền trừ thẻ = tổng hóa đơn − giảm.
+ */
+export async function lockVoucher(c: Tx, walletId: string, voucherId: string, charged: number) {
+  const r = await c.query(`SELECT id, value, min_order, status, expires_at FROM vouchers WHERE id::text=$1 AND wallet_id=$2 FOR UPDATE`, [voucherId, walletId]);
+  const v = r.rows[0];
+  if (!v || v.status !== 'active' || new Date(v.expires_at) <= new Date()) throw new AppError('VOUCHER_INVALID', 'Voucher đã dùng hoặc đã hết hạn.');
+  const value = Number(v.value), gross = charged + value;
+  if (gross < Number(v.min_order)) throw new AppError('VOUCHER_INVALID', `Voucher chỉ dùng cho đơn từ ${fmt(Number(v.min_order))} đ.`);
+  return { id: v.id as string, value, gross };
+}
+export async function markVoucherUsed(c: Tx, voucherId: string, txId: string) {
+  await c.query(`UPDATE vouchers SET status='used', used_tx_id=$2, used_at=now() WHERE id=$1`, [voucherId, txId]);
 }

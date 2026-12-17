@@ -51,6 +51,7 @@ export async function dashboard(ctx: Ctx, actor: Actor, q: { range?: string; fro
        COALESCE(sum(t.amount) FILTER (WHERE t.kind='REFUND'),0)::bigint AS refund,
        COALESCE(sum(t.amount) FILTER (WHERE t.kind='BONUS'),0)::bigint AS bonus,
        COALESCE(sum(t.amount) FILTER (WHERE t.kind='BONUS' AND t.mission_key IS NOT NULL),0)::bigint AS reward,
+       COALESCE(sum(t.discount) FILTER (WHERE t.kind='DEBIT'),0)::bigint AS discount, count(*) FILTER (WHERE t.voucher_id IS NOT NULL)::int AS vouchers_used,
        count(*)::int AS tx_count
      FROM stores s LEFT JOIN transactions t ON t.store_id=s.id AND t.created_at >= ${RANGE_SQL} AND t.created_at < ${RANGE_END_SQL}
      WHERE s.id=$1`,
@@ -83,7 +84,7 @@ export async function dashboard(ctx: Ctx, actor: Actor, q: { range?: string; fro
   const s = sums.rows[0], t = totals.rows[0];
   return {
     range: { from, to },
-    kpi: { topup: s.topup, bonus: s.bonus, reward: s.reward, debit: s.debit, refund: s.refund, net_usage: s.debit - s.refund, tx_count: s.tx_count, total_balance: t.balance, members: t.members, new_members: t.new_members },
+    kpi: { topup: s.topup, bonus: s.bonus, reward: s.reward, discount: s.discount, vouchers_used: s.vouchers_used, debit: s.debit, refund: s.refund, net_usage: s.debit - s.refund, tx_count: s.tx_count, total_balance: t.balance, members: t.members, new_members: t.new_members },
     series: series.rows,
     latest: latest.rows,
   };

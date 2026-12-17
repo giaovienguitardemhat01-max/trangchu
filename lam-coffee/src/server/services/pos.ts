@@ -7,7 +7,7 @@ import { ensureWallet } from './accounts.js';
 import type { Actor, Ctx } from '../context.js';
 import { audit } from './audit.js';
 import { getStore } from './store.js';
-import { awardMissions, topupBonus, totalTopup, walletTier } from './loyalty.js';
+import { awardMissions, lockVoucher, markVoucherUsed, topupBonus, totalTopup, walletTier, walletVouchers } from './loyalty.js';
 import { QR_PREFIX } from './qr.js';
 import { normalizeOrder, orderSummary, priceOrder } from './menu.js';
 import { getReceipt, postTransaction, publicReceipt, runIdempotent, validateIdempotencyKey } from './ledger.js';
@@ -46,6 +46,7 @@ export async function checkoutView(ctx: Ctx, actor: Actor, checkoutId: string) {
   const tier = await walletTier(ctx.db, settings, x.wallet_id);
   return {
     tier: { name: tier.name, level: tier.level, extra_percent: tier.extra_percent, total_topup: tier.total_topup },
+    vouchers: await walletVouchers(ctx.db, x.wallet_id),
     checkout_id: x.id, method: x.method, debit_allowed: x.debit_allowed, expires_at: x.expires_at, consumed: !!x.consumed_at,
     card: { code: x.public_code, status: x.card_status },
     customer: { display_name: x.display_name, phone_masked: maskPhone(x.phone) },
@@ -132,7 +133,7 @@ export async function lookupCard(ctx: Ctx, actor: Actor, cardCode: unknown, shor
 
 interface CommitBody {
   checkout_id?: unknown; kind?: unknown; amount?: unknown; payment_method?: unknown;
-  external_reference?: unknown; note?: unknown; topup_request_id?: unknown; items?: unknown;
+  external_reference?: unknown; note?: unknown; topup_request_id?: unknown; items?: unknown; voucher_id?: unknown;
 }
 
 function normalizeCommit(b: CommitBody) {
@@ -148,7 +149,8 @@ function normalizeCommit(b: CommitBody) {
   }
   const topup_request_id = kind === 'TOPUP' && typeof b.topup_request_id === 'string' && /^[0-9a-f-]{36}$/.test(b.topup_request_id) ? b.topup_request_id : null;
   const items = kind === 'DEBIT' ? normalizeOrder(b.items) : null;
-  return { checkout_id: b.checkout_id, kind, amount, payment_method, external_reference: str(b.external_reference, 80), note: str(b.note, 200), topup_request_id, items };
+  const voucher_id = kind === 'DEBIT' && typeof b.voucher_id === 'string' && /^[0-9a-f-]{36}$/.test(b.voucher_id) ? b.voucher_id : null;
+  return { checkout_id: b.checkout_id, kind, amount, payment_method, external_reference: str(b.external_reference, 80), note: str(b.note, 200), topup_request_id, items, voucher_id };
 }
 
 async function loadCheckoutForUpdate(c: Tx, ctx: Ctx, actor: Actor, checkoutId: string) {
@@ -182,14 +184,15 @@ export async function previewTx(ctx: Ctx, actor: Actor, body: CommitBody) {
     const cs = await loadCheckoutForUpdate(c, ctx, actor, b.checkout_id);
     if (b.kind === 'DEBIT' && !cs.debit_allowed) throw new AppError('VERIFICATION_REQUIRED');
     await checkLimits(c, ctx, b.kind, b.amount);
-    const lines = b.items ? await priceOrder(c, ctx.storeId, b.items, b.amount) : null;
+    const vc = b.voucher_id ? await lockVoucher(c, cs.wallet_id, b.voucher_id, b.amount) : null;
+    const lines = b.items ? await priceOrder(c, ctx.storeId, b.items, vc ? vc.gross : b.amount) : null;
     const w = await c.query('SELECT balance FROM wallets WHERE id=$1', [cs.wallet_id]);
     const before = w.rows[0].balance as number;
     const after = b.kind === 'DEBIT' ? before - b.amount : before + b.amount;
     if (after < 0) throw new AppError('INSUFFICIENT_BALANCE', undefined, { balance: before });
     const tb = b.kind === 'TOPUP' ? topupBonus((await getStore(c, ctx.storeId)).settings, b.amount, await totalTopup(c, cs.wallet_id)) : null;
     const bonus = tb ? tb.amount : 0;
-    return { kind: b.kind, amount: b.amount, bonus, bonus_percent: tb?.percent ?? 0, tier_after: tb ? tb.tier.name : null, balance_before: before, balance_after: after + bonus, items: lines };
+    return { kind: b.kind, amount: b.amount, bonus, bonus_percent: tb?.percent ?? 0, tier_after: tb ? tb.tier.name : null, balance_before: before, balance_after: after + bonus, items: lines, discount: vc?.value ?? null, gross: vc?.gross ?? null };
   });
 }
 
@@ -211,12 +214,13 @@ export async function commitTx(ctx: Ctx, actor: Actor, idemKey: unknown, body: C
         if (req.status !== 'pending' || new Date(req.expires_at) < new Date()) throw new AppError('REQUEST_NOT_PENDING');
         if (req.amount !== b.amount) throw new AppError('VALIDATION', 'Số tiền không khớp yêu cầu nạp của khách.');
       }
-      const lines = b.items ? await priceOrder(c, ctx.storeId, b.items, b.amount) : null;
+      const vc = b.voucher_id ? await lockVoucher(c, cs.wallet_id, b.voucher_id, b.amount) : null;
+      const lines = b.items ? await priceOrder(c, ctx.storeId, b.items, vc ? vc.gross : b.amount) : null;
       const topupBefore = b.kind === 'TOPUP' ? await totalTopup(c, cs.wallet_id) : 0;
       const txId = await postTransaction(c, {
         storeId: ctx.storeId, walletId: cs.wallet_id, cardId: cs.card_id, actorUserId: actor.userId, kind: b.kind, amount: b.amount,
         idempotencyKey: key, requestHash: hash, paymentMethod: b.payment_method, externalReference: b.external_reference,
-        note: b.note ?? (lines ? orderSummary(lines) : null), items: lines, topupRequestId: b.topup_request_id, checkoutId: cs.id, requestId: actor.requestId, ip: actor.ip,
+        note: [b.note ?? (lines ? orderSummary(lines) : null), vc ? `Voucher −${vc.value}` : null].filter(Boolean).join(' · ').slice(0, 200) || null, items: lines, voucherId: vc?.id ?? null, discount: vc?.value ?? null, topupRequestId: b.topup_request_id, checkoutId: cs.id, requestId: actor.requestId, ip: actor.ip,
       });
       // Khuyến mãi tặng % khi nạp: giao dịch BONUS riêng, cùng DB transaction, liên kết giao dịch nạp.
       if (b.kind === 'TOPUP') {
@@ -231,6 +235,7 @@ export async function commitTx(ctx: Ctx, actor: Actor, idemKey: unknown, body: C
           });
         }
       }
+      if (vc) await markVoucherUsed(c, vc.id, txId);
       if (b.kind === 'DEBIT') await awardMissions(c, { storeId: ctx.storeId, walletId: cs.wallet_id, cardId: cs.card_id, actorUserId: actor.userId, debitTxId: txId, idempotencyKey: key, requestHash: hash, requestId: actor.requestId, ip: actor.ip });
       await c.query('UPDATE checkout_sessions SET consumed_at=now() WHERE id=$1', [cs.id]);
       if (b.topup_request_id) await c.query(`UPDATE topup_requests SET status='confirmed', confirmed_tx_id=$2 WHERE id=$1`, [b.topup_request_id, txId]);

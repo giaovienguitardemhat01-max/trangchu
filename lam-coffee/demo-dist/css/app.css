@@ -296,3 +296,14 @@ button,input,select,textarea{font-family:inherit}
 @media(max-width:760px){.tieredit{grid-template-columns:1fr 1.25fr .6fr}.tieredit input{padding:12px 9px;font-size:13px}}
 .bankpanel .qrbox{max-width:230px;margin:10px auto}
 .bankpanel .lineitem{text-align:left}
+/* ---------- Voucher ---------- */
+.vpick{display:flex;gap:8px;flex-wrap:wrap}
+.vchip{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:9px 12px;border-radius:12px;border:1.5px dashed #b88754;background:#fbf3ea;color:var(--ink);text-align:left}
+.vchip b{color:#32633b;font-size:15px}
+.vchip small{font-size:11px}
+.vchip.on{background:#e1ecd9;border-style:solid;border-color:#32633b}
+.vlist{display:flex;flex-direction:column;gap:8px;margin-top:6px}
+.voucher{display:flex;gap:12px;align-items:center;border:1.5px dashed #b88754;border-radius:14px;padding:10px 12px;background:#fbf3ea}
+.voucher .vval{font-weight:800;color:#32633b;font-size:18px;min-width:96px;white-space:nowrap}
+.voucher.off{opacity:.55}
+.vsoon{color:var(--danger)}
