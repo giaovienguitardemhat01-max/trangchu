@@ -8,7 +8,7 @@ function loadJsQR() {
   if (window.jsQR) return Promise.resolve(window.jsQR);
   return new Promise((res, rej) => {
     const s = document.createElement('script');
-    s.src = '/vendor/jsQR.js';
+    s.src = '/js/jsQR.js';
     s.onload = () => res(window.jsQR);
     s.onerror = () => rej(new Error('Không tải được bộ quét QR.'));
     document.head.appendChild(s);

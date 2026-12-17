@@ -3,13 +3,11 @@
 // - Cần biến môi trường trên Vercel: DATABASE_URL (Neon/Postgres), PUBLIC_URL, NODE_ENV=production, OWNER_PHONE.
 import { build } from 'esbuild';
 import { cp, mkdir, rm, writeFile } from 'node:fs/promises';
-import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const out = path.join(root, 'deploy-dist');
-const require = createRequire(import.meta.url);
 await rm(out, { recursive: true, force: true });
 await mkdir(path.join(out, 'api'), { recursive: true });
 await build({
@@ -20,16 +18,14 @@ await build({
 // Giao diện tĩnh ở gốc (CDN) + bản sao trong public/ cho Fastify (route dự phòng).
 await cp(path.join(root, 'public'), out, { recursive: true });
 await cp(path.join(root, 'public'), path.join(out, 'public'), { recursive: true });
-await mkdir(path.join(out, 'vendor'), { recursive: true });
-await cp(require.resolve('jsqr/dist/jsQR.js'), path.join(out, 'vendor/jsQR.js'));
 await cp(path.join(root, 'migrations'), path.join(out, 'migrations'), { recursive: true });
 await writeFile(path.join(out, 'package.json'), JSON.stringify({ name: 'lam-coffee', private: true, type: 'module', engines: { node: '>=20' } }, null, 2));
 const csp = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; media-src 'self' blob:; worker-src 'self'; manifest-src 'self'; frame-ancestors 'none'; form-action 'self' https://accounts.google.com";
 await writeFile(path.join(out, 'vercel.json'), JSON.stringify({
-  functions: { 'api/index.mjs': { includeFiles: '{migrations,public,vendor}/**', maxDuration: 15 } },
+  functions: { 'api/index.mjs': { includeFiles: '{migrations,public}/**', maxDuration: 15 } },
   rewrites: [
     { source: '/api/(.*)', destination: '/api/index.mjs' },
-    { source: '/((?!css/|js/|icons/|fonts/|vendor/|sw\\.js|manifest\\.webmanifest|offline\\.html|public/).*)', destination: '/index.html' },
+    { source: '/((?!css/|js/|icons/|fonts/|sw\\.js|manifest\\.webmanifest|offline\\.html|public/).*)', destination: '/index.html' },
   ],
   headers: [
     { source: '/(.*)', headers: [

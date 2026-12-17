@@ -2,7 +2,7 @@
   "cleanUrls": false,
   "rewrites": [
     {
-      "source": "/((?!css/|js/|icons/|vendor/|sw\\.js|manifest\\.webmanifest|offline\\.html).*)",
+      "source": "/((?!css/|js/|icons/|fonts/|sw\\.js|manifest\\.webmanifest|offline\\.html).*)",
       "destination": "/index.html"
     }
   ],

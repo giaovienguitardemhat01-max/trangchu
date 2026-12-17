@@ -6,7 +6,6 @@ import formbody from '@fastify/formbody';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { createRequire } from 'node:module';
 import type { Config } from './config.js';
 import { createPool } from './db.js';
 import { AppError } from './errors.js';
@@ -32,7 +31,6 @@ declare module 'fastify' {
 const here = path.dirname(fileURLToPath(import.meta.url));
 // Có thể chỉ định qua biến môi trường khi chạy dạng serverless (bản đóng gói một file).
 const PUBLIC_DIR = process.env.LAM_PUBLIC_DIR || path.resolve(here, '..', '..', 'public');
-const require = createRequire(import.meta.url);
 
 export async function buildApp(cfg: Config, opts: { logger?: boolean } = {}) {
   const db = createPool(cfg.databaseUrl);
@@ -146,11 +144,6 @@ export async function buildApp(cfg: Config, opts: { logger?: boolean } = {}) {
       if (p.endsWith('sw.js') || p.endsWith('.html') || p.endsWith('.webmanifest')) res.header('Cache-Control', 'no-cache');
       else res.header('Cache-Control', 'public, max-age=300');
     },
-  });
-  app.get('/vendor/jsQR.js', async (_req, reply) => {
-    let dir: string;
-    try { dir = path.dirname(require.resolve('jsqr/dist/jsQR.js')); } catch { dir = path.join(PUBLIC_DIR, '..', 'vendor'); } // bản đóng gói serverless (deploy-dist/vendor)
-    return reply.type('application/javascript').header('Cache-Control', 'public, max-age=86400').sendFile('jsQR.js', dir);
   });
   const spa = async (req: FastifyRequest, reply: FastifyReply) => {
     reply.header('Cache-Control', 'no-cache');
