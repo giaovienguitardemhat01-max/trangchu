@@ -109,6 +109,7 @@ function txPanel(isLookup) {
     <div class="field"><label for="amount">${p.mode === 'DEBIT' ? (fromCart ? 'Tổng tiền theo đơn món' : 'Số tiền hóa đơn') : 'Số tiền đã nhận'} (VNĐ)</label><input id="amount" class="amountbig" inputmode="numeric" pattern="[0-9]*" autocomplete="off" value="${p.amount ? num(p.amount) : ''}" data-input="amount" placeholder="${p.mode === 'DEBIT' ? '45000' : '200000'}" ${fromCart ? 'readonly aria-readonly="true"' : ''}></div>
     ${fromCart ? `${orderLinesHTML(cartLines('pos').map((l) => ({ qty: l.qty, name: l.item.name })))}<p class="sub">Sửa đơn ở khung <b>Chọn món</b>. Muốn nhập số tiền tay: bấm “Xóa đơn”.</p>` : `<div class="quick">${PRESETS[p.mode].map((v) => `<button type="button" class="${String(v) === String(p.amount) ? 'on' : ''}" data-action="preset" data-v="${v}">${num(v)}</button>`).join('')}</div>`}
     ${p.mode === 'TOPUP' ? `<div class="field"><label for="method">Phương thức nhận tiền</label><select id="method" data-change="method"><option value="cash" ${p.method === 'cash' ? 'selected' : ''}>Tiền mặt tại quầy</option><option value="bank_transfer_verified" ${p.method === 'bank_transfer_verified' ? 'selected' : ''}>Chuyển khoản — đã kiểm tra tiền vào tài khoản</option></select></div>
+      ${p.method === 'bank_transfer_verified' ? `<p class="sub">Khách chuyển qua mã QR của quán thường ghi nội dung <b>LAM ${esc(c.card.code)}</b>. Mở app ngân hàng của quán, thấy tiền vào rồi mới xác nhận.</p>` : ''}
       <div class="field"><label for="ref">Mã tham chiếu (nếu có)</label><input id="ref" maxlength="80" value="${esc(p.ref)}" data-input="ref" placeholder="Mã GD ngân hàng / số phiếu"></div>` :
       `<div class="field"><label for="note">Mã hóa đơn / ghi chú (tuỳ chọn)</label><input id="note" maxlength="200" value="${esc(p.note)}" data-input="note" placeholder="HD-0123"></div>`}
     <div class="notice ${ev.bad ? 'error' : ''}" id="amountInfo" aria-live="polite">${esc(ev.msg)}</div>
@@ -218,7 +219,7 @@ inputs.amount = (el) => {
 };
 inputs.ref = (el) => { P().ref = el.value; };
 inputs.note = (el) => { P().note = el.value; };
-changes.method = (el) => { P().method = el.value; };
+changes.method = (el) => { P().method = el.value; const tx = document.getElementById('txpanel'); if (tx) tx.outerHTML = txPanel(S.path === '/pos/lookup'); };
 actions.preset = (el) => { const p = P(); p.amount = el.dataset.v; p.topupRequestId = null; render(); };
 actions.posMode = (el) => { const p = P(); p.mode = el.dataset.mode; p.amount = useCart() ? String(cartTotal('pos')) : ''; p.topupRequestId = null; render(); };
 actions.useRequest = (el) => { const p = P(); p.amount = el.dataset.amount; p.topupRequestId = el.dataset.id; render(); };

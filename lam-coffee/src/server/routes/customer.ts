@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import type { Ctx } from '../context.js';
 import { AppError } from '../errors.js';
-import { cancelTopupRequest, completeOnboarding, createTopupRequest, getMe, getWallet, myTransactions } from '../services/customer.js';
+import { cancelTopupRequest, completeOnboarding, createTopupRequest, topupTransferQr, myBankQr, getMe, getWallet, myTransactions } from '../services/customer.js';
 import { issueQr, qrStatus } from '../services/qr.js';
 import { selfPay } from '../services/selfpay.js';
 import { listMenu } from '../services/menu.js';
@@ -29,6 +29,8 @@ export function registerCustomerRoutes(app: FastifyInstance, ctx: Ctx) {
     return reply.status(r.replayed ? 200 : 201).send(r);
   });
   app.post('/api/me/topup-requests', async (req) => createTopupRequest(ctx, need(req), body(req)));
+  app.get('/api/me/bank-qr', async (req) => myBankQr(ctx, need(req)));
+  app.get('/api/me/topup-requests/:id/qr', async (req) => topupTransferQr(ctx, need(req), (req.params as { id: string }).id));
   app.post('/api/me/topup-requests/:id/cancel', async (req) => {
     const id = (req.params as { id: string }).id;
     if (!/^[0-9a-f-]{36}$/.test(id)) throw new AppError('NOT_FOUND');

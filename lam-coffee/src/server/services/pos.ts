@@ -285,3 +285,17 @@ export async function createMemberAtCounter(ctx: Ctx, actor: Actor, body: { disp
   });
   return checkoutView(ctx, actor, checkoutId);
 }
+
+/** Quầy / chủ quán: các yêu cầu nạp đang chờ (khách đã hoặc sẽ chuyển khoản) để đối chiếu app ngân hàng rồi xác nhận. */
+export async function pendingTopups(ctx: Ctx, actor: Actor) {
+  requirePerm(actor, 'pos.topup');
+  const r = await ctx.db.query(
+    `SELECT r.id, r.amount, r.method, r.ref, r.created_at, r.expires_at, c.public_code AS card_code, u.display_name,
+            (SELECT subject FROM auth_identities WHERE user_id=u.id AND provider='phone') AS phone
+     FROM topup_requests r JOIN wallets w ON w.id=r.wallet_id JOIN users u ON u.id=w.user_id
+     JOIN cards c ON c.wallet_id=w.id AND c.status IN ('active','locked')
+     WHERE w.store_id=$1 AND r.status='pending' AND r.expires_at > now() ORDER BY r.created_at DESC LIMIT 30`,
+    [ctx.storeId],
+  );
+  return { items: r.rows.map(({ phone, ...x }) => ({ ...x, phone_masked: maskPhone(phone), memo: x.ref ? `LAM ${x.ref}` : null })) };
+}

@@ -11,7 +11,10 @@ export interface StoreSettings {
   bonus_min_topup: number | null; // mức nạp tối thiểu để được tặng (null = mọi mức)
   self_pay_enabled: boolean;      // khách tự quét QR quán để tự trừ tiền
   self_pay_max: number | null;    // hạn mức mỗi lần khách tự thanh toán (null = theo debit_max)
-  topup_presets?: number[];       // các nút nạp nhanh (quầy + khách)
+  topup_presets?: number[];
+  bank_bin?: string | null;        // ngân hàng nhận chuyển khoản (mã BIN NAPAS)
+  bank_account?: string | null;
+  bank_holder?: string | null;       // các nút nạp nhanh (quầy + khách)
   tiers?: Tier[];                 // cấp độ thành viên (không đặt = mặc định)
   missions?: Mission[];           // nhiệm vụ thưởng (không đặt = mặc định)
 }

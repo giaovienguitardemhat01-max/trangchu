@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import type { Ctx } from '../context.js';
-import { commitTx, lookupCard, previewTx, scanQr, staffHistory, txByRequest, checkoutView, createMemberAtCounter } from '../services/pos.js';
+import { commitTx, lookupCard, previewTx, scanQr, staffHistory, txByRequest, checkoutView, createMemberAtCounter, pendingTopups } from '../services/pos.js';
 import { AppError } from '../errors.js';
 import { recentSelfPayments } from '../services/selfpay.js';
 import { body, need, query } from './util.js';
@@ -11,6 +11,7 @@ export function registerPosRoutes(app: FastifyInstance, ctx: Ctx) {
     const b = body(req);
     return lookupCard(ctx, need(req), b.card_code, b.short_code);
   });
+  app.get('/api/pos/topup-requests', async (req) => pendingTopups(ctx, need(req)));
   app.get('/api/pos/self-payments', async (req) => recentSelfPayments(ctx, need(req)));
   app.post('/api/pos/members', async (req) => createMemberAtCounter(ctx, need(req), body(req)));
   app.get('/api/pos/checkouts/:id', async (req) => {

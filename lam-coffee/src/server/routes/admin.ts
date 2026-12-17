@@ -40,6 +40,7 @@ export function registerAdminRoutes(app: FastifyInstance, ctx: Ctx) {
   app.post('/api/admin/menu', async (req) => M.createMenuItem(ctx, need(req), body(req)));
   app.patch('/api/admin/menu/:id', async (req) => M.updateMenuItem(ctx, need(req), id(req), body(req)));
   app.delete('/api/admin/menu/:id', async (req) => M.deleteMenuItem(ctx, need(req), id(req)));
+  app.get('/api/admin/bank-qr', async (req) => A.storeBankQr(ctx, need(req)));
   app.get('/api/admin/store-qr', async (req) => storeQr(ctx, need(req)));
   app.get('/api/admin/audit', async (req) => A.listAudit(ctx, need(req), { page: Number(query(req).page) }));
 }

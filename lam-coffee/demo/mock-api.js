@@ -171,6 +171,17 @@ const sum = (arr, k) => arr.filter((t) => t.kind === k).reduce((a, t) => a + t.a
 const DEFAULT_TIERS = [{ name: 'Thành viên', min_topup: 0, extra_percent: 0 }, { name: 'Bạc', min_topup: 3000000, extra_percent: 2 }, { name: 'Vàng', min_topup: 10000000, extra_percent: 5 }, { name: 'Kim cương', min_topup: 30000000, extra_percent: 8 }];
 const DEFAULT_MISSIONS = [{ key: 'first_purchase', enabled: true, reward: 10000 }, { key: 'visits_week', enabled: true, target: 5, reward: 20000 }, { key: 'spend_month', enabled: true, target: 1000000, reward: 50000 }, { key: 'combo_month', enabled: true, target: 3, min_items: 2, reward: 30000 }];
 const DEFAULT_PRESETS = [1000000, 2000000, 5000000];
+const BANKS = [['970436', 'Vietcombank'], ['970415', 'VietinBank'], ['970418', 'BIDV'], ['970405', 'Agribank'], ['970407', 'Techcombank'], ['970422', 'MB Bank'], ['970416', 'ACB'], ['970432', 'VPBank'], ['970423', 'TPBank'], ['970403', 'Sacombank'], ['970441', 'VIB'], ['970443', 'SHB'], ['970437', 'HDBank'], ['970448', 'OCB'], ['970426', 'MSB'], ['970440', 'SeABank'], ['970431', 'Eximbank'], ['970449', 'LPBank']].map(([bin, name]) => ({ bin, name }));
+const bankOf = () => { const s = D.store.settings; if (!s.bank_bin || !s.bank_account) return null; return { bank_bin: s.bank_bin, bank_account: s.bank_account, bank_holder: s.bank_holder || '', bank_name: BANKS.find((b) => b.bin === s.bank_bin)?.name || s.bank_bin }; };
+const tlv = (id, v) => id + String(v.length).padStart(2, '0') + v;
+function crc16(str) { let c = 0xffff; for (const ch of new TextEncoder().encode(str)) { c ^= ch << 8; for (let i = 0; i < 8; i++) c = c & 0x8000 ? ((c << 1) ^ 0x1021) & 0xffff : (c << 1) & 0xffff; } return c.toString(16).toUpperCase().padStart(4, '0'); }
+async function bankQr(memo) {
+  const b = bankOf(); if (!b) fail('NOT_CONFIGURED', 'Quán chưa cài tài khoản nhận chuyển khoản.');
+  const m = tlv('00', 'A000000727') + tlv('01', tlv('00', b.bank_bin) + tlv('01', b.bank_account)) + tlv('02', 'QRIBFTTA');
+  const body = tlv('00', '01') + tlv('01', '11') + tlv('38', m) + tlv('53', '704') + tlv('58', 'VN') + (memo ? tlv('62', tlv('08', memo)) : '') + '6304';
+  const payload = body + crc16(body);
+  return { ...b, memo, payload, svg: await QRCode.toString(payload, { type: 'svg', errorCorrectionLevel: 'M', margin: 2, color: { dark: '#302018', light: '#ffffff' } }) };
+}
 const tiersOf = () => (D.store.settings.tiers?.length ? D.store.settings.tiers : DEFAULT_TIERS);
 const effSettings = () => ({ ...D.store.settings, topup_presets: presetsOf(), tiers: tiersOf(), missions: missionsOf().map((m) => ({ ...m, ...missionText(m) })) });
 const presetsOf = () => (D.store.settings.topup_presets?.length ? D.store.settings.topup_presets : DEFAULT_PRESETS);
@@ -325,7 +336,7 @@ on('GET', /^\/api\/me$/, () => {
   const a = actor(); const u = userById(a.userId); const r = rolesOf(a.userId);
   return { user: { id: u.id, display_name: u.name, needs_onboarding: !u.onboarded, needs_password_change: D.session.method === 'password_default' },
     identities: { phone: u.phone ? { masked: maskPhone(u.phone), verified: u.verified !== false } : null, google: null },
-    roles: r.roles, active_role: a.role, permissions: a.perms, store: { name: D.store.name, support_phone: D.store.settings.support_phone, bonus_percent: D.store.settings.bonus_percent, bonus_min_topup: D.store.settings.bonus_min_topup, self_pay_enabled: D.store.settings.self_pay_enabled, self_pay_max: D.store.settings.self_pay_max ?? D.store.settings.debit_max, topup_min: D.store.settings.topup_min, topup_max: D.store.settings.topup_max, topup_presets: presetsOf(), tiers: tiersOf() }, csrf_token: D.session.csrf };
+    roles: r.roles, active_role: a.role, permissions: a.perms, store: { name: D.store.name, support_phone: D.store.settings.support_phone, bonus_percent: D.store.settings.bonus_percent, bonus_min_topup: D.store.settings.bonus_min_topup, self_pay_enabled: D.store.settings.self_pay_enabled, self_pay_max: D.store.settings.self_pay_max ?? D.store.settings.debit_max, topup_min: D.store.settings.topup_min, topup_max: D.store.settings.topup_max, topup_presets: presetsOf(), tiers: tiersOf(), bank_transfer: !!bankOf() }, csrf_token: D.session.csrf };
 });
 on('POST', /^\/api\/me\/onboarding$/, (b) => {
   const a = actor(); const n = String(b.display_name || '').trim();
@@ -420,6 +431,8 @@ function newCheckout(a, cardId, method) {
   const co = { id: uid(), staff: a.userId, cardId, method, debit: method !== 'manual', exp: Date.now() + 300_000, consumed: false };
   D.checkouts.push(co); return co;
 }
+on('GET', /^\/api\/me\/bank-qr$/, async () => { const a = actor(); return bankQr('LAM ' + cardOfWallet(walletOfUser(a.userId).id).code); });
+on('GET', /^\/api\/admin\/bank-qr$/, async () => { needOwner(actor()); return bankQr(null); });
 on('GET', /^\/api\/me\/loyalty$/, () => {
   const a = actor(); const w = walletOfUser(a.userId);
   D.missionDone ||= [];
@@ -696,7 +709,7 @@ on('PATCH', /^\/api\/admin\/staff\/([\w-]+)$/, (b, _q, m) => {
   audit(mem.status === 'revoked' ? 'staff.revoked' : 'staff.updated', a.userId);
   return { id: mem.id, permissions: mem.perms, status: mem.status };
 });
-on('GET', /^\/api\/admin\/settings$/, () => { needOwner(actor()); return { name: D.store.name, timezone: TZ, settings: effSettings(), policies: { online_topup: 'phase2', promotions: 'pending_approval', expiry: 'pending_approval', cash_refund: 'pending_approval' } }; });
+on('GET', /^\/api\/admin\/settings$/, () => { needOwner(actor()); return { name: D.store.name, timezone: TZ, settings: effSettings(), banks: BANKS, bank: bankOf(), policies: { online_topup: 'phase2', promotions: 'pending_approval', expiry: 'pending_approval', cash_refund: 'pending_approval' } }; });
 on('PATCH', /^\/api\/admin\/settings$/, (b) => {
   const a = actor(); needOwner(a);
   const lim = (v) => { if (v == null || v === '') return null; const n = Number(v); if (!Number.isSafeInteger(n) || n <= 0) fail('VALIDATION', 'Hạn mức phải là số nguyên dương VNĐ.'); return n; };
@@ -711,6 +724,11 @@ on('PATCH', /^\/api\/admin\/settings$/, (b) => {
   if (has('self_pay_enabled')) s.self_pay_enabled = b.self_pay_enabled !== false;
   if (has('self_pay_max')) s.self_pay_max = lim(b.self_pay_max);
   if (has('support_phone')) s.support_phone = String(b.support_phone || '').trim() || null;
+  if (has('bank_bin') || has('bank_account')) {
+    const bin = String(b.bank_bin || '').trim(), acct = String(b.bank_account || '').replace(/\s/g, ''), holder = String(b.bank_holder || '').trim().toUpperCase().replace(/\s+/g, ' ');
+    if (!bin && !acct) Object.assign(s, { bank_bin: null, bank_account: null, bank_holder: null });
+    else { if (!BANKS.some((x) => x.bin === bin)) fail('VALIDATION', 'Chọn ngân hàng nhận tiền.'); if (!/^[0-9A-Za-z]{4,19}$/.test(acct)) fail('VALIDATION', 'Số tài khoản không hợp lệ (4–19 chữ số).'); if (!holder) fail('VALIDATION', 'Nhập tên chủ tài khoản (không dấu, tối đa 50 ký tự).'); Object.assign(s, { bank_bin: bin, bank_account: acct, bank_holder: holder.slice(0, 50) }); }
+  }
   if (has('topup_presets')) { const a2 = [...new Set((b.topup_presets || []).map((x) => lim(String(x).replace(/[.\s,]/g, ''))).filter(Boolean))].sort((x, y) => x - y); if (!a2.length || a2.length > 4) fail('VALIDATION', 'Đặt từ 1 đến 4 mức nạp nhanh.'); if (s.topup_min && a2.some((x) => x < s.topup_min)) fail('VALIDATION', 'Mức nạp nhanh không được thấp hơn mức nạp tối thiểu.'); s.topup_presets = a2; }
   if (has('tiers')) {
     const ts = (b.tiers || []).map((t) => ({ name: String(t.name || '').trim().slice(0, 30), min_topup: Number(t.min_topup), extra_percent: Number(t.extra_percent) })).sort((x, y) => x.min_topup - y.min_topup);
@@ -721,7 +739,7 @@ on('PATCH', /^\/api\/admin\/settings$/, (b) => {
   if (has('missions')) s.missions = DEFAULT_MISSIONS.map((d) => { const x = (b.missions || []).find((m) => m.key === d.key) || d; const r = Number(x.reward ?? d.reward); if (!Number.isSafeInteger(r) || r < 1000 || r > 1000000) fail('VALIDATION', 'Tiền thưởng nhiệm vụ (1.000 – 1.000.000 đ) không hợp lệ.'); return { ...d, enabled: x.enabled !== false, reward: r, ...(d.target ? { target: Number(x.target ?? d.target) || d.target } : {}), ...(d.min_items ? { min_items: Number(x.min_items ?? d.min_items) || d.min_items } : {}) }; });
   if (b.name && String(b.name).trim()) D.store.name = String(b.name).trim().slice(0, 60);
   audit('settings.updated', a.userId);
-  return { name: D.store.name, timezone: TZ, settings: effSettings(), policies: { online_topup: 'phase2', promotions: 'pending_approval', expiry: 'pending_approval', cash_refund: 'pending_approval' } };
+  return { name: D.store.name, timezone: TZ, settings: effSettings(), banks: BANKS, bank: bankOf(), policies: { online_topup: 'phase2', promotions: 'pending_approval', expiry: 'pending_approval', cash_refund: 'pending_approval' } };
 });
 on('GET', /^\/api\/admin\/audit$/, () => { needOwner(actor()); return { page: 1, items: [...D.audit].reverse().slice(0, 50).map((x) => ({ ...x, actor_name: userById(x.actor)?.name || 'Hệ thống' })) }; });
 

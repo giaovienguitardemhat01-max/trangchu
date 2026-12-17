@@ -7,6 +7,7 @@ import { audit } from './audit.js';
 import { ensureWallet, ALL_STAFF_PERMISSIONS, DEFAULT_STAFF_PERMISSIONS } from './accounts.js';
 import { getReceipt, postTransaction, publicReceipt, runIdempotent, validateIdempotencyKey } from './ledger.js';
 import { getStore, presetsOf, type StoreSettings } from './store.js';
+import { BANKS, bankOf, staticBankQr, validateBank } from './bank.js';
 import { missionsOf, missionText, tiersOf, validateMissions, validateTiers, walletTier } from './loyalty.js';
 import { revokeUserSessions } from '../auth/sessions.js';
 import { cardCode } from '../crypto.js';
@@ -451,6 +452,7 @@ export async function getSettings(ctx: Ctx, actor: Actor) {
   const s = await getStore(ctx.db, ctx.storeId);
   return {
     name: s.name, timezone: s.timezone, settings: { ...s.settings, topup_presets: presetsOf(s.settings), tiers: tiersOf(s.settings), missions: missionsOf(s.settings).map((m) => ({ ...m, ...missionText(m) })) },
+    banks: BANKS, bank: bankOf(s.settings),
     policies: { online_topup: 'phase2', promotions: 'pending_approval', expiry: 'pending_approval', cash_refund: 'pending_approval' },
   };
 }
@@ -485,6 +487,7 @@ export async function updateSettings(ctx: Ctx, actor: Actor, body: Record<string
     self_pay_enabled: 'self_pay_enabled' in body ? body.self_pay_enabled === true || body.self_pay_enabled === 'true' : s.settings.self_pay_enabled,
     self_pay_max: 'self_pay_max' in body ? lim(body.self_pay_max) : s.settings.self_pay_max,
     topup_presets: 'topup_presets' in body ? presets(body.topup_presets) : s.settings.topup_presets,
+    ...('bank_bin' in body || 'bank_account' in body ? validateBank(body) : { bank_bin: s.settings.bank_bin ?? null, bank_account: s.settings.bank_account ?? null, bank_holder: s.settings.bank_holder ?? null }),
     tiers: 'tiers' in body ? validateTiers(body.tiers) : s.settings.tiers,
     missions: 'missions' in body ? validateMissions(body.missions) : s.settings.missions,
     support_phone: 'support_phone' in body ? (typeof body.support_phone === 'string' && body.support_phone.trim() ? body.support_phone.trim().slice(0, 20) : null) : s.settings.support_phone,
@@ -506,4 +509,12 @@ export async function listAudit(ctx: Ctx, actor: Actor, q: { page?: number }) {
     [ctx.storeId],
   );
   return { page, items: r.rows };
+}
+
+/** Chủ quán xem / in mã QR chuyển khoản tĩnh của quán (không kèm số tiền, không kèm nội dung). */
+export async function storeBankQr(ctx: Ctx, actor: Actor) {
+  requireOwner(actor);
+  const q = await staticBankQr((await getStore(ctx.db, ctx.storeId)).settings, null);
+  if (!q) throw new AppError('NOT_CONFIGURED', 'Chưa cài tài khoản nhận chuyển khoản trong Cài đặt.');
+  return q;
 }

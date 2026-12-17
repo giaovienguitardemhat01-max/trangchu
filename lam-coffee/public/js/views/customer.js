@@ -24,6 +24,7 @@ export async function loadCustomer(path) {
   await Promise.all(jobs);
   if (path === '/app') startHomePolling();
   if (path === '/app/card') queueMicrotask(() => startQr());
+  if (path === '/app/topup' && S.me.store?.bank_transfer) { try { d.bankQr = await get('/api/me/bank-qr'); } catch { d.bankQr = null; } }
   if (path === '/app/pay' && S.me.store?.self_pay_enabled) { try { await loadMenu(true); } catch { /* vẫn nhập số tiền được */ } }
 }
 
@@ -97,6 +98,7 @@ export function customerView() {
       <form data-form="topupRequest" novalidate><div class="field"><label for="customerAmount">Số tiền khác (VNĐ)</label><input id="customerAmount" name="amount" inputmode="numeric" pattern="[0-9]*" placeholder="${tmin ? num(tmin) : '1.000.000'}" required ${locked ? 'disabled' : ''}></div>
       <div class="field"><label for="payMethod">Phương thức</label><select id="payMethod" name="method"><option value="counter">Nạp tại quầy (tiền mặt / chuyển khoản tại quầy)</option><option disabled>Chuyển khoản QR ngân hàng (giai đoạn 2)</option></select></div>
       <button class="btn full" type="submit" ${locked ? 'disabled' : ''}>Tạo yêu cầu nạp tiền</button></form></div>
+      ${bankPanel(d.bankQr)}
       <div class="panel"><h2>Cách nạp tiền</h2><p class="sub">1. Chọn số tiền mong muốn và tạo yêu cầu.</p><p class="sub">2. Mở mã QR thẻ cho nhân viên và thanh toán tại quầy.</p><p class="sub">3. Nhân viên xác nhận đã nhận đủ tiền. Số dư mới xuất hiện trong tài khoản.</p>
       <div class="notice">Tạo yêu cầu <b>không</b> làm tăng số dư. Yêu cầu tự hết hạn sau 24 giờ.</div>
       <h3 class="section">Yêu cầu đang chờ</h3>${w.pending_topups.length ? w.pending_topups.map((r) => `<div class="lineitem"><div><b>${money(r.amount)}</b><br><small>Tạo ${dt(r.created_at)} · hết hạn ${dt(r.expires_at)}</small></div><button class="btn ghost" data-action="cancelTopup" data-id="${esc(r.id)}">Hủy</button></div>`).join('') : '<div class="empty">Không có yêu cầu nào.</div>'}</div></div>`;
@@ -364,3 +366,16 @@ function loyaltyPanels(L) {
     <div class="notice">Thưởng cộng thẳng vào thẻ ngay khi bạn hoàn thành (thanh toán tại quầy hoặc tự thanh toán bằng mã QR quán).</div></div>` : '';
   return `<div class="grid section">${tierPanel}${missionPanel}</div>`;
 }
+
+// ---------- Mã QR chuyển khoản của quán (khách tự nhập số tiền) ----------
+function bankPanel(q) {
+  if (!S.me.store?.bank_transfer || !q) return '';
+  return `<div class="panel bankpanel" style="text-align:center"><span class="eyebrow">Chuyển khoản cho quán</span><h2>Quét mã bằng app ngân hàng</h2>
+    <div class="qrbox">${q.svg}</div>
+    <div class="lineitem"><span>Ngân hàng</span><b>${esc(q.bank_name)}</b></div>
+    <div class="lineitem"><span>Số tài khoản</span><b class="cardcode">${esc(q.bank_account)} <button class="link" data-action="copyText" data-v="${esc(q.bank_account)}">Sao chép</button></b></div>
+    <div class="lineitem"><span>Chủ tài khoản</span><b>${esc(q.bank_holder)}</b></div>
+    <div class="lineitem"><span>Nội dung</span><b class="cardcode">${esc(q.memo)} <button class="link" data-action="copyText" data-v="${esc(q.memo)}">Sao chép</button></b></div>
+    <div class="notice">Bạn tự nhập số tiền muốn nạp trong app ngân hàng${S.me.store?.topup_min ? ` (tối thiểu ${money(S.me.store.topup_min)} để được cộng vào thẻ)` : ''}. Chuyển xong, báo nhân viên quầy: quầy kiểm tra tiền đã vào tài khoản rồi mới cộng vào thẻ (kèm ưu đãi). Mã này không tự cộng tiền.</div></div>`;
+}
+actions.copyText = async (el) => { try { await navigator.clipboard.writeText(el.dataset.v); toast('Đã sao chép ' + el.dataset.v); } catch { toast('Không sao chép được. Hãy chép tay: ' + el.dataset.v, 'error'); } };

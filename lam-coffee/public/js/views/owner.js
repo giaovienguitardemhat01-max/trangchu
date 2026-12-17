@@ -140,6 +140,10 @@ export function ownerView() {
       <div class="grid"><div class="field"><label for="tmin">Nạp tối thiểu (đ)</label><input id="tmin" name="topup_min" inputmode="numeric" value="${s.topup_min ?? ''}" placeholder="Chưa chốt"></div><div class="field"><label for="tmax">Nạp tối đa / lần (đ)</label><input id="tmax" name="topup_max" inputmode="numeric" value="${s.topup_max ?? ''}" placeholder="Chưa chốt"></div></div>
       <div class="field"><label>Các nút nạp nhanh (đ) — quầy và khách bấm chọn nhanh</label><div class="grid four">${[0, 1, 2, 3].map((i) => `<input name="preset${i}" inputmode="numeric" aria-label="Mức nạp nhanh ${i + 1}" value="${s.topup_presets?.[i] ? num(s.topup_presets[i]) : ''}" placeholder="${i < 3 ? '' : 'Bỏ trống'}">`).join('')}</div></div>
       <div class="grid"><div class="field"><label for="bpct">Tặng khi nạp (%)</label><input id="bpct" name="bonus_percent" inputmode="numeric" value="${s.bonus_percent ?? 0}" placeholder="0 = tắt"></div><div class="field"><label for="bmin">Áp dụng từ mức nạp (đ)</label><input id="bmin" name="bonus_min_topup" inputmode="numeric" value="${s.bonus_min_topup ?? ''}" placeholder="Mọi mức"></div></div>
+      <h3 class="section">Tài khoản nhận chuyển khoản</h3><p class="sub">Khách thấy mã VietQR của quán ở trang Nạp tiền, tự nhập số tiền khi chuyển. Quầy kiểm tra tiền vào rồi mới cộng vào thẻ.</p>
+      <div class="field"><label for="bbin">Ngân hàng</label><select id="bbin" name="bank_bin"><option value="">— Chưa cài —</option>${(se.banks || []).map((b) => `<option value="${b.bin}" ${s.bank_bin === b.bin ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select></div>
+      <div class="grid"><div class="field"><label for="bacct">Số tài khoản</label><input id="bacct" name="bank_account" inputmode="numeric" maxlength="24" value="${esc(s.bank_account || '')}" autocomplete="off"></div><div class="field"><label for="bholder">Tên chủ tài khoản (không dấu)</label><input id="bholder" name="bank_holder" maxlength="50" value="${esc(s.bank_holder || '')}" autocomplete="off" style="text-transform:uppercase"></div></div>
+      ${se.bank ? '<button type="button" class="btn alt full" data-action="showBankQr">Xem / in mã QR chuyển khoản</button>' : ''}
       <h3 class="section">Khách tự thanh toán bằng mã QR quán</h3>
       <label class="check"><input type="checkbox" name="self_pay_enabled" ${s.self_pay_enabled ? 'checked' : ''}> <span>Cho phép khách quét mã QR của quán để tự trừ tiền từ thẻ</span></label>
       <div class="field"><label for="spmax">Tối đa mỗi lần khách tự thanh toán (đ)</label><input id="spmax" name="self_pay_max" inputmode="numeric" value="${s.self_pay_max ?? ''}" placeholder="Theo hạn mức trừ chung"></div>
@@ -303,7 +307,7 @@ actions.revokeStaff = async (el) => {
 forms.settings = async (f) => {
   const v = (n) => field(f, n).replace(/[.\s,đ]/g, '');
   await busy(f.querySelector('button'), async () => {
-    try { const saved = await patch('/api/admin/settings', { name: field(f, 'name'), support_phone: field(f, 'support_phone'), topup_min: v('topup_min') || null, topup_max: v('topup_max') || null, debit_max: v('debit_max') || null, bonus_percent: v('bonus_percent') || 0, bonus_min_topup: v('bonus_min_topup') || null, self_pay_enabled: f.elements.namedItem('self_pay_enabled').checked, self_pay_max: v('self_pay_max') || null, topup_presets: [0, 1, 2, 3].map((i) => v('preset' + i)).filter(Boolean) }); loadToken++; O().settings = saved; render(); toast('Đã lưu cài đặt.'); await hooks.loadMe(); await hooks.refresh(); }
+    try { const saved = await patch('/api/admin/settings', { name: field(f, 'name'), support_phone: field(f, 'support_phone'), topup_min: v('topup_min') || null, topup_max: v('topup_max') || null, debit_max: v('debit_max') || null, bonus_percent: v('bonus_percent') || 0, bonus_min_topup: v('bonus_min_topup') || null, self_pay_enabled: f.elements.namedItem('self_pay_enabled').checked, self_pay_max: v('self_pay_max') || null, topup_presets: [0, 1, 2, 3].map((i) => v('preset' + i)).filter(Boolean), bank_bin: field(f, 'bank_bin'), bank_account: field(f, 'bank_account'), bank_holder: field(f, 'bank_holder') }); loadToken++; O().settings = saved; render(); toast('Đã lưu cài đặt.'); await hooks.loadMe(); await hooks.refresh(); }
     catch (e) { toast(e.message, 'error'); }
   });
 };
@@ -352,6 +356,16 @@ actions.showStoreQr = async () => {
       <div class="pq-code">${q.svg}</div><div class="pq-steps">Mở camera điện thoại → quét mã → nhập số tiền hóa đơn → Thanh toán<br>Đưa màn hình "Đã thanh toán" cho nhân viên xem</div><div class="pq-url">${esc(q.url)}</div></div>
       ${q.enabled ? '' : '<div class="notice error">Tính năng tự thanh toán đang TẮT. Bật trong Cài đặt trước khi dán mã.</div>'}
       <div class="notice">Mã này cố định, không chứa thông tin khách hay số tiền: khách phải đăng nhập và tự xác nhận trên điện thoại của mình. Nên dán ở nơi nhân viên nhìn thấy được.</div>
+      <button class="btn full" data-action="printQr">In mã QR</button>`);
+  } catch (e) { updateModal(`<div class="notice error">${esc(e.message)}</div>`); }
+};
+actions.showBankQr = async () => {
+  openModal('Mã QR chuyển khoản của quán', loading);
+  try {
+    const q = await get('/api/admin/bank-qr');
+    updateModal(`<div class="printqr"><div class="pq-brand">LAM<span>COFFEE</span></div><div class="pq-title">Chuyển khoản cho LAM COFFEE</div>
+      <div class="pq-code">${q.svg}</div><div class="pq-steps"><b>${esc(q.bank_name)}</b> · ${esc(q.bank_account)}<br>${esc(q.bank_holder)}</div></div>
+      <div class="notice">Mã tĩnh: khách tự nhập số tiền. Khách nạp thẻ thì nên ghi nội dung "LAM + mã thẻ" (trang Nạp tiền của khách đã điền sẵn). Chuyển khoản không tự cộng vào thẻ: quầy kiểm tra rồi nạp với phương thức "Chuyển khoản".</div>
       <button class="btn full" data-action="printQr">In mã QR</button>`);
   } catch (e) { updateModal(`<div class="notice error">${esc(e.message)}</div>`); }
 };
