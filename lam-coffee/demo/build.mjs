@@ -28,13 +28,12 @@ await writeFile(path.join(out, 'vercel.json'), JSON.stringify({
   ] }],
 }, null, 2));
 // Bản một-file (CSS + JS gộp sẵn) để nhúng/chia sẻ như một trang đơn — không phụ thuộc file khác.
-const css = (await Promise.all(['style.css', 'brand.css', 'app.css', 'phone.css'].map((f) => readFile(path.join(root, 'public/css', f), 'utf8')))).join('\n');
+const css = (await Promise.all(['style.css', 'brand.css', 'app.css'].map((f) => readFile(path.join(root, 'public/css', f), 'utf8')))).join('\n');
 const js = (await readFile(path.join(out, 'js/app.js'), 'utf8')).replace(/<\/script/gi, '<\\/script');
 const single = html
   .replace(/<link rel="(manifest|icon|apple-touch-icon)"[^>]*>\n?/g, '')
   .replace('<link rel="preload" href="/css/fonts.css" as="style">\n<link rel="stylesheet" href="/css/fonts.css">\n', '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>\n<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=Lora:wght@400;500;600&display=swap">\n')
   .replace(/<link rel="stylesheet" href="\/css\/style.css">\n<link rel="stylesheet" href="\/css\/brand.css">\n<link rel="stylesheet" href="\/css\/app.css">/, `<style>${css}</style>`)
-  .replace('<link rel="stylesheet" href="/css/phone.css">\n', '')
   .replace('<script src="/js/app.js" defer></script>', '')
   .replace('<meta name="robots" content="noindex">', '<meta name="robots" content="noindex">\n<meta name="claude:search" content="Bản demo web app thẻ thành viên trả trước của quán cà phê: khách xem số dư và mở mã QR, quầy quét mã để trừ hoặc nạp tiền, chủ quán xem tổng quan, hoàn tiền và đối soát. Giao diện điện thoại tông nâu cà phê và kem, giống ví điện tử hoặc thẻ thành viên.">')
   .replace('</body>', `<script>${js}</script>\n</body>`);

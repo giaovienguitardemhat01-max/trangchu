@@ -18,9 +18,8 @@
     "owner:bootstrap": "tsx scripts/bootstrap-owner.ts",
     "test": "vitest run",
     "test:e2e": "playwright test --trace off",
-    "build:demo": "node scripts/phone-css.mjs && node demo/build.mjs",
-    "build:deploy": "node scripts/phone-css.mjs && node deploy/build.mjs",
-    "build:phonecss": "node scripts/phone-css.mjs"
+    "build:demo": "node demo/build.mjs",
+    "build:deploy": "node deploy/build.mjs"
   },
   "dependencies": {
     "@fastify/cookie": "^11.1.5",
