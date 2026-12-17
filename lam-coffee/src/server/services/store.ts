@@ -1,3 +1,4 @@
+import { seedDefaultMenu } from './menu.js';
 import type pg from 'pg';
 
 export interface StoreSettings {
@@ -25,6 +26,7 @@ export async function ensureStore(db: pg.Pool, name: string): Promise<string> {
   const r = await db.query('SELECT id FROM stores ORDER BY created_at LIMIT 1');
   if (r.rows[0]) return r.rows[0].id;
   const ins = await db.query('INSERT INTO stores(name, settings) VALUES ($1,$2) RETURNING id', [name, DEFAULT_SETTINGS]);
+  await seedDefaultMenu(db, ins.rows[0].id);
   return ins.rows[0].id;
 }
 

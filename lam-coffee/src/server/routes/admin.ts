@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import type { Ctx } from '../context.js';
 import * as A from '../services/admin.js';
 import { storeQr } from '../services/selfpay.js';
+import * as M from '../services/menu.js';
 import { body, need, query } from './util.js';
 
 export function registerAdminRoutes(app: FastifyInstance, ctx: Ctx) {
@@ -36,6 +37,9 @@ export function registerAdminRoutes(app: FastifyInstance, ctx: Ctx) {
   app.patch('/api/admin/staff/:id', async (req) => A.updateStaff(ctx, need(req), id(req), body(req)));
   app.get('/api/admin/settings', async (req) => A.getSettings(ctx, need(req)));
   app.patch('/api/admin/settings', async (req) => A.updateSettings(ctx, need(req), body(req)));
+  app.post('/api/admin/menu', async (req) => M.createMenuItem(ctx, need(req), body(req)));
+  app.patch('/api/admin/menu/:id', async (req) => M.updateMenuItem(ctx, need(req), id(req), body(req)));
+  app.delete('/api/admin/menu/:id', async (req) => M.deleteMenuItem(ctx, need(req), id(req)));
   app.get('/api/admin/store-qr', async (req) => storeQr(ctx, need(req)));
   app.get('/api/admin/audit', async (req) => A.listAudit(ctx, need(req), { page: Number(query(req).page) }));
 }

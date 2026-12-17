@@ -4,11 +4,13 @@ import { AppError } from '../errors.js';
 import { cancelTopupRequest, completeOnboarding, createTopupRequest, getMe, getWallet, myTransactions } from '../services/customer.js';
 import { issueQr, qrStatus } from '../services/qr.js';
 import { selfPay } from '../services/selfpay.js';
+import { listMenu } from '../services/menu.js';
 import { body, need, query } from './util.js';
 
 export function registerCustomerRoutes(app: FastifyInstance, ctx: Ctx) {
   app.get('/api/me', async (req) => getMe(ctx, need(req), req.session!.csrf_token, req.session!.auth_method));
   app.post('/api/me/onboarding', async (req) => completeOnboarding(ctx, need(req), body(req)));
+  app.get('/api/menu', async (req) => listMenu(ctx, need(req), query(req).all === '1'));
   app.get('/api/me/wallet', async (req) => getWallet(ctx, need(req)));
   app.get('/api/me/transactions', async (req) => {
     const q = query(req);

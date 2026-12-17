@@ -1,5 +1,5 @@
 import { S, render, actions, forms, changes, openModal, updateModal, closeModal, busy, field, hooks } from '../core.js';
-import { get, post, patch, newKey } from '../api.js';
+import { get, post, patch, del, newKey } from '../api.js';
 import { esc, icon, money, num, toast, dt, dshort, kindLabel, methodLabel, statusChip, txlist, metric, pager, today, KINDS } from '../ui.js';
 import { PERM_LABEL, presetCheckout, presetMode } from './pos.js';
 import { go } from '../core.js';
@@ -7,7 +7,7 @@ import { go } from '../core.js';
 const O = () => (S.data.o ||= { range: 'today', from: '', to: '', dash: null, members: null, mq: '', mstatus: '', mpage: 1, tx: null, tkind: '', tcard: '', tpage: 1, trange: 'month', rec: null, rrange: 'today', staff: null, settings: null, audit: null });
 
 export function ownerTitle() {
-  return { '/admin': 'Tổng quan cửa hàng', '/admin/members': 'Quản lý thành viên', '/admin/transactions': 'Giao dịch', '/admin/reports': 'Báo cáo đối soát', '/admin/settings': 'Cài đặt & phân quyền' }[S.path] || 'Quản trị';
+  return { '/admin': 'Tổng quan cửa hàng', '/admin/members': 'Quản lý thành viên', '/admin/transactions': 'Giao dịch', '/admin/reports': 'Báo cáo đối soát', '/admin/menu': 'Menu món & giá', '/admin/settings': 'Cài đặt & phân quyền' }[S.path] || 'Quản trị';
 }
 
 const rangeQs = (r, from, to) => (r === 'custom' && from && to ? `from=${from}&to=${to}` : `range=${r}`);
@@ -22,6 +22,7 @@ export async function loadOwner(path) {
   if (path === '/admin') { const [d, pr] = await Promise.all([q('/api/admin/dashboard?' + rangeQs(o.range, o.from, o.to)), q('/api/admin/password-resets')]); patch = { dash: d, resets: pr.items }; }
   if (path === '/admin/members') patch = { members: await q(`/api/admin/members?page=${o.mpage}&q=${encodeURIComponent(o.mq)}&status=${o.mstatus}`) };
   if (path === '/admin/transactions') patch = { tx: await q(`/api/admin/transactions?${rangeQs(o.trange, o.from, o.to)}&page=${o.tpage}&kind=${o.tkind}&card=${encodeURIComponent(o.tcard)}`) };
+  if (path === '/admin/menu') patch = { menu: (await q('/api/menu?all=1')).items };
   if (path === '/admin/reports') patch = { rec: await q('/api/admin/reports/reconciliation?' + rangeQs(o.rrange, o.from, o.to)) };
   if (path === '/admin/settings') {
     const [st, se, au, pr] = await Promise.all([q('/api/admin/staff'), q('/api/admin/settings'), q('/api/admin/audit'), q('/api/admin/password-resets')]);
@@ -110,8 +111,12 @@ export function ownerView() {
         ${r.mismatched_wallets ? `<div class="notice error">${r.mismatched_wallets} ví lệch sổ cái — cần kiểm tra ngay.</div>` : ''}
         <div class="notice">Tiền nạp là dòng tiền nhận trước, không cộng trùng với giá trị hàng hóa đã bán. Tiền tặng là khuyến mãi: không có tiền mặt tương ứng — đối chiếu két chỉ dùng cột Nạp TM / Nạp CK.</div></div>
       <div class="panel"><h2>Theo người thực hiện</h2>${r.by_staff.length ? `<div class="tablewrap"><table class="stack"><thead><tr><th>Người thực hiện</th><th>Nạp TM</th><th>Nạp CK</th><th>Tặng</th><th>Trừ</th><th>Hoàn</th></tr></thead><tbody>${r.by_staff.map((s) => `<tr><td>${esc(s.actor_name)}<br><small>${s.tx_count} GD</small></td><td>${money(s.topup_cash)}</td><td>${money(s.topup_bank)}</td><td>${money(s.bonus || 0)}</td><td>${money(s.debit)}</td><td>${money(s.refund)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Không có giao dịch trong kỳ.</div>'}
-        <h3 class="section">Yêu cầu nạp đang chờ (chưa ghi sổ)</h3>${r.pending_topups.length ? r.pending_topups.map((x) => `<div class="lineitem"><div><b>${esc(x.display_name)}</b><br><small>${esc(x.card_code)} · ${dt(x.created_at)}</small></div><b>${money(x.amount)}</b></div>`).join('') : '<div class="empty">Không có.</div>'}</div></div>`;
+        <h3 class="section">Yêu cầu nạp đang chờ (chưa ghi sổ)</h3>${r.pending_topups.length ? r.pending_topups.map((x) => `<div class="lineitem"><div><b>${esc(x.display_name)}</b><br><small>${esc(x.card_code)} · ${dt(x.created_at)}</small></div><b>${money(x.amount)}</b></div>`).join('') : '<div class="empty">Không có.</div>'}</div></div>
+      <div class="panel section"><div class="headrow"><div><h2>Món bán chạy</h2><p class="sub">Từ các đơn bấm món tại quầy và khách tự thanh toán (không tính đơn đã hoàn).</p></div><button class="link" data-nav="/admin/menu">Sửa menu</button></div>
+      ${r.top_items?.length ? `<div class="tablewrap"><table class="stack"><thead><tr><th>#</th><th>Món</th><th>Số ly</th><th>Doanh thu</th></tr></thead><tbody>${r.top_items.map((x, i) => `<tr><td>${i + 1}</td><td><b>${esc(x.name)}</b></td><td class="number">${num(x.qty)}</td><td class="number">${money(x.revenue)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Chưa có đơn bấm món trong kỳ.</div>'}</div>`;
   }
+
+  if (p === '/admin/menu') return menuAdminView();
 
   // Cài đặt
   const st = o.staff, se = o.settings, au = o.audit;
@@ -348,3 +353,61 @@ actions.showStoreQr = async () => {
   } catch (e) { updateModal(`<div class="notice error">${esc(e.message)}</div>`); }
 };
 actions.printQr = () => { try { window.print(); } catch { toast('Trình duyệt không cho in. Hãy chụp màn hình mã QR.', 'error'); } };
+
+// ---------- Menu món & giá ----------
+function menuAdminView() {
+  const items = O().menu;
+  if (!items) return loading;
+  const cats = [...new Set(items.map((x) => x.category))];
+  const on = items.filter((x) => x.active).length;
+  return `<div class="panel"><div class="headrow"><div><h2>Menu của quán</h2><p class="sub">${on} món đang bán${items.length > on ? ` · ${items.length - on} món đang ẩn` : ''}. Quầy bấm món để tính tiền; khách quét mã QR quán cũng chọn được món.</p></div>
+    <button class="btn" data-action="menuNew">${icon('plus', 18)} Thêm món</button></div>
+    ${cats.map((c) => `<div class="mcat"><h3>${esc(c)}</h3>${items.filter((x) => x.category === c).map((x) => `<div class="mrow${x.active ? '' : ' off'}"><div><b class="mname">${esc(x.name)}</b>${x.active ? '' : ' <span class="chip warn">Đang ẩn</span>'}</div><span class="mprice">${money(x.price)}</span>
+      <span class="macts"><button class="btn alt" data-action="menuEdit" data-id="${esc(x.id)}">Sửa</button><button class="btn ghost" data-action="menuToggle" data-id="${esc(x.id)}">${x.active ? 'Ẩn' : 'Bán lại'}</button><button class="btn ghost" data-action="menuDelete" data-id="${esc(x.id)}" aria-label="Xóa ${esc(x.name)}">Xóa</button></span></div>`).join('')}</div>`).join('') || '<div class="empty">Chưa có món nào. Bấm “Thêm món”.</div>'}
+    <div class="notice section">Đổi giá có hiệu lực ngay cho đơn mới. Giao dịch cũ giữ nguyên tên món và giá lúc bán. Món tạm hết: bấm <b>Ẩn</b> thay vì xóa.</div></div>`;
+}
+
+function menuForm(x) {
+  const cats = [...new Set((O().menu || []).map((m) => m.category))];
+  return `<form data-form="menuSave" novalidate data-id="${esc(x?.id || '')}">
+    <div class="field"><label for="mcat">Nhóm món</label><input id="mcat" name="category" list="mcats" maxlength="40" required value="${esc(x?.category || cats[0] || '')}" autocomplete="off"><datalist id="mcats">${cats.map((c) => `<option value="${esc(c)}">`).join('')}</datalist><small>Chọn nhóm có sẵn hoặc gõ tên nhóm mới.</small></div>
+    <div class="field"><label for="mname">Tên món</label><input id="mname" name="name" maxlength="60" required value="${esc(x?.name || '')}" placeholder="Ví dụ: Bạc Xỉu Đá" autocomplete="off"></div>
+    <div class="field"><label for="mprice">Giá (VNĐ)</label><input id="mprice" name="price" inputmode="numeric" required value="${x ? num(x.price) : ''}" placeholder="45.000" autocomplete="off"></div>
+    <button class="btn full" type="submit">${x ? 'Lưu thay đổi' : 'Thêm món'}</button></form>`;
+}
+const menuById = (id) => (O().menu || []).find((x) => x.id === id);
+const reloadMenu = async () => { O().menu = (await get('/api/menu?all=1')).items; S.data.menu = null; render(); };
+
+actions.menuNew = () => openModal('Thêm món', menuForm(null));
+actions.menuEdit = (el) => { const x = menuById(el.dataset.id); if (x) openModal('Sửa món', menuForm(x)); };
+forms.menuSave = async (f) => {
+  const id = f.dataset.id;
+  const body = { category: field(f, 'category'), name: field(f, 'name'), price: field(f, 'price').replace(/\D/g, '') };
+  await busy(f.querySelector('button[type=submit]'), async () => {
+    try {
+      if (id) await patch('/api/admin/menu/' + id, body); else await post('/api/admin/menu', body);
+      closeModal(); toast(id ? 'Đã lưu món ' + body.name : 'Đã thêm món ' + body.name);
+      await reloadMenu();
+    } catch (e) { toast(e.message, 'error'); }
+  });
+};
+actions.menuToggle = async (el) => {
+  const x = menuById(el.dataset.id);
+  if (!x) return;
+  await busy(el, async () => {
+    try { await patch('/api/admin/menu/' + x.id, { active: !x.active }); toast(x.active ? `Đã ẩn "${x.name}"` : `Đã bán lại "${x.name}"`); await reloadMenu(); }
+    catch (e) { toast(e.message, 'error'); }
+  });
+};
+actions.menuDelete = (el) => {
+  const x = menuById(el.dataset.id);
+  if (!x) return;
+  openModal('Xóa món?', `<p>Xóa <b>${esc(x.name)}</b> (${money(x.price)}) khỏi menu?</p><div class="notice">Giao dịch cũ vẫn giữ tên món và giá đã bán. Nếu chỉ tạm hết, nên bấm <b>Ẩn</b>.</div>
+    <div class="actions"><button class="btn ghost" data-action="closeModal" style="flex:1">Hủy</button><button class="btn danger" data-action="menuDeleteYes" data-id="${esc(x.id)}" style="flex:1">Xóa món</button></div>`);
+};
+actions.menuDeleteYes = async (el) => {
+  await busy(el, async () => {
+    try { await del('/api/admin/menu/' + el.dataset.id); closeModal(); toast('Đã xóa món'); await reloadMenu(); }
+    catch (e) { toast(e.message, 'error'); }
+  });
+};

@@ -33,6 +33,7 @@ export async function api(method, url, body, headers = {}, timeoutMs = 15000) {
 export const get = (u) => api('GET', u);
 export const post = (u, b, h) => api('POST', u, b, h);
 export const patch = (u, b) => api('PATCH', u, b);
+export const del = (u) => api('DELETE', u, {});
 
 export function newKey() {
   const a = new Uint8Array(16);

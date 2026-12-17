@@ -13,7 +13,7 @@ const HOME = { customer: '/app', staff: '/pos', owner: '/admin' };
 const NAVS = {
   app: [['/app', 'Trang chủ', 'home'], ['/app/card', 'Thẻ QR', 'qr'], ['/app/topup', 'Nạp tiền', 'wallet'], ['/app/history', 'Lịch sử', 'history'], ['/app/profile', 'Tài khoản', 'user']],
   pos: [['/pos', 'Thanh toán', 'qr'], ['/pos/lookup', 'Tra cứu thẻ', 'search'], ['/pos/history', 'Giao dịch', 'history'], ['/pos/profile', 'Tài khoản', 'user']],
-  admin: [['/admin', 'Tổng quan', 'home'], ['/admin/members', 'Thành viên', 'users'], ['/admin/transactions', 'Giao dịch', 'history'], ['/admin/reports', 'Báo cáo', 'chart'], ['/admin/settings', 'Cài đặt', 'settings']],
+  admin: [['/admin', 'Tổng quan', 'home'], ['/admin/members', 'Thành viên', 'users'], ['/admin/transactions', 'Giao dịch', 'history'], ['/admin/menu', 'Menu', 'cup'], ['/admin/reports', 'Báo cáo', 'chart'], ['/admin/settings', 'Cài đặt', 'settings']],
 };
 
 export const section = (p = S.path) => (p.startsWith('/pos') ? 'pos' : p.startsWith('/admin') ? 'admin' : 'app');

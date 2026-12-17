@@ -8,6 +8,7 @@ import type { Actor, Ctx } from '../context.js';
 import { audit } from './audit.js';
 import { bonusFor, getStore } from './store.js';
 import { QR_PREFIX } from './qr.js';
+import { normalizeOrder, orderSummary, priceOrder } from './menu.js';
 import { getReceipt, postTransaction, publicReceipt, runIdempotent, validateIdempotencyKey } from './ledger.js';
 
 export function requirePerm(actor: Actor, perm: string) {
@@ -127,7 +128,7 @@ export async function lookupCard(ctx: Ctx, actor: Actor, cardCode: unknown, shor
 
 interface CommitBody {
   checkout_id?: unknown; kind?: unknown; amount?: unknown; payment_method?: unknown;
-  external_reference?: unknown; note?: unknown; topup_request_id?: unknown;
+  external_reference?: unknown; note?: unknown; topup_request_id?: unknown; items?: unknown;
 }
 
 function normalizeCommit(b: CommitBody) {
@@ -142,7 +143,8 @@ function normalizeCommit(b: CommitBody) {
     payment_method = b.payment_method;
   }
   const topup_request_id = kind === 'TOPUP' && typeof b.topup_request_id === 'string' && /^[0-9a-f-]{36}$/.test(b.topup_request_id) ? b.topup_request_id : null;
-  return { checkout_id: b.checkout_id, kind, amount, payment_method, external_reference: str(b.external_reference, 80), note: str(b.note, 200), topup_request_id };
+  const items = kind === 'DEBIT' ? normalizeOrder(b.items) : null;
+  return { checkout_id: b.checkout_id, kind, amount, payment_method, external_reference: str(b.external_reference, 80), note: str(b.note, 200), topup_request_id, items };
 }
 
 async function loadCheckoutForUpdate(c: Tx, ctx: Ctx, actor: Actor, checkoutId: string) {
@@ -176,12 +178,13 @@ export async function previewTx(ctx: Ctx, actor: Actor, body: CommitBody) {
     const cs = await loadCheckoutForUpdate(c, ctx, actor, b.checkout_id);
     if (b.kind === 'DEBIT' && !cs.debit_allowed) throw new AppError('VERIFICATION_REQUIRED');
     await checkLimits(c, ctx, b.kind, b.amount);
+    const lines = b.items ? await priceOrder(c, ctx.storeId, b.items, b.amount) : null;
     const w = await c.query('SELECT balance FROM wallets WHERE id=$1', [cs.wallet_id]);
     const before = w.rows[0].balance as number;
     const after = b.kind === 'DEBIT' ? before - b.amount : before + b.amount;
     if (after < 0) throw new AppError('INSUFFICIENT_BALANCE', undefined, { balance: before });
     const bonus = b.kind === 'TOPUP' ? bonusFor((await getStore(c, ctx.storeId)).settings, b.amount) : 0;
-    return { kind: b.kind, amount: b.amount, bonus, balance_before: before, balance_after: after + bonus };
+    return { kind: b.kind, amount: b.amount, bonus, balance_before: before, balance_after: after + bonus, items: lines };
   });
 }
 
@@ -203,10 +206,11 @@ export async function commitTx(ctx: Ctx, actor: Actor, idemKey: unknown, body: C
         if (req.status !== 'pending' || new Date(req.expires_at) < new Date()) throw new AppError('REQUEST_NOT_PENDING');
         if (req.amount !== b.amount) throw new AppError('VALIDATION', 'Số tiền không khớp yêu cầu nạp của khách.');
       }
+      const lines = b.items ? await priceOrder(c, ctx.storeId, b.items, b.amount) : null;
       const txId = await postTransaction(c, {
         storeId: ctx.storeId, walletId: cs.wallet_id, cardId: cs.card_id, actorUserId: actor.userId, kind: b.kind, amount: b.amount,
         idempotencyKey: key, requestHash: hash, paymentMethod: b.payment_method, externalReference: b.external_reference,
-        note: b.note, topupRequestId: b.topup_request_id, checkoutId: cs.id, requestId: actor.requestId, ip: actor.ip,
+        note: b.note ?? (lines ? orderSummary(lines) : null), items: lines, topupRequestId: b.topup_request_id, checkoutId: cs.id, requestId: actor.requestId, ip: actor.ip,
       });
       // Khuyến mãi tặng % khi nạp: giao dịch BONUS riêng, cùng DB transaction, liên kết giao dịch nạp.
       if (b.kind === 'TOPUP') {

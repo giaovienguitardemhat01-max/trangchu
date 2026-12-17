@@ -2,6 +2,11 @@ import { S, render, actions, forms, changes, inputs, openModal, updateModal, clo
 import { get, post, newKey } from '../api.js';
 import { card, esc, icon, money, num, txlist, toast, dt, kindLabel, sign, methodLabel, pager, KINDS, bonusPct, bonusOf } from '../ui.js';
 import { sendOtp } from './auth.js';
+import { loadMenu, menuPicker, cartLines, cartTotal, cartOrder, clearCart, onCart, PICKER_OPTS } from '../menu.js';
+
+PICKER_OPTS.pay = { title: 'Chọn món đã gọi', sub: 'Bấm món bạn đã gọi, hệ thống tự tính tiền. Hoặc bỏ qua và nhập số tiền hóa đơn.' };
+const payCart = () => cartLines('pay').length > 0;
+onCart.pay = () => { const y = PY(); y.amount = payCart() ? String(cartTotal('pay')) : ''; y.key = null; const el = document.getElementById('payform'); if (el) el.outerHTML = payForm(D().wallet); };
 
 const D = () => (S.data.c ||= { wallet: null, tx: null, txKind: '', txPage: 1, qr: null });
 
@@ -18,6 +23,7 @@ export async function loadCustomer(path) {
   await Promise.all(jobs);
   if (path === '/app') startHomePolling();
   if (path === '/app/card') queueMicrotask(() => startQr());
+  if (path === '/app/pay' && S.me.store?.self_pay_enabled) { try { await loadMenu(true); } catch { /* vẫn nhập số tiền được */ } }
 }
 
 /** C06: làm mới số dư định kỳ khi đang mở app (không giả lập cập nhật tiền phía client). */
@@ -258,25 +264,31 @@ function payView(w, locked, lockedNote) {
   if (y.done) return paidView(y.done);
   if (!S.me.store?.self_pay_enabled) return '<div class="panel"><h2>Tự thanh toán đang tắt</h2><p class="sub">Quán đang tạm tắt thanh toán bằng mã QR. Vui lòng mở <b>Thẻ QR</b> để nhân viên quét tại quầy.</p><button class="btn full section" data-nav="/app/card">Mở mã QR thẻ</button></div>';
   if (locked) return lockedNote;
+  return `${menuPicker('pay', PICKER_OPTS.pay)}<div class="grid${S.data.menu?.length ? ' section' : ''}">${payForm(w)}
+    <div class="panel"><h2>Cách tự thanh toán</h2><p class="sub">1. Chọn các món đã gọi (hoặc nhập số tiền hóa đơn).</p><p class="sub">2. Kiểm tra tổng tiền, bấm <b>Thanh toán</b>.</p><p class="sub">3. Đưa màn hình <b>"Đã thanh toán"</b> cho nhân viên xem (có đồng hồ đang chạy để xác nhận).</p>
+    <div class="notice">Tiền được trừ ngay từ thẻ của bạn. Nhập nhầm số tiền? Báo nhân viên để quán hoàn lại vào thẻ.</div></div></div>`;
+}
+
+function payForm(w) {
+  const y = PY();
   const n = /^\d+$/.test(y.amount) ? Number(y.amount) : 0;
   const max = S.me.store.self_pay_max;
   const msg = !n ? 'Nhập đúng số tiền trên hóa đơn.' : n > w.balance ? `Số dư không đủ (còn ${money(w.balance)}). Nạp thêm tại quầy.` : max && n > max ? `Mỗi lần tự thanh toán tối đa ${money(max)}. Vui lòng thanh toán tại quầy.` : `Số dư sau thanh toán: ${money(w.balance - n)}`;
   const ok = n > 0 && n <= w.balance && !(max && n > max) && S.online;
-  return `<div class="grid"><div class="panel"><div class="headrow"><h2>Nhập số tiền hóa đơn</h2><span class="chip">${esc(S.me.store?.name || 'LAM COFFEE')}</span></div>
+  const fromCart = payCart();
+  return `<div class="panel" id="payform"><div class="headrow"><h2>${fromCart ? 'Thanh toán đơn món' : 'Nhập số tiền hóa đơn'}</h2><span class="chip">${esc(S.me.store?.name || 'LAM COFFEE')}</span></div>
     <div class="summary"><div><small>Thẻ</small><br><b class="cardcode">${esc(w.card.code)}</b></div><div style="text-align:right"><small>Số dư hiện tại</small><div class="money balance-good" style="font-size:24px">${money(w.balance)}</div></div></div>
-    <div class="field section"><label for="payAmount">Số tiền (VNĐ)</label><input id="payAmount" class="amountbig" inputmode="numeric" autocomplete="off" value="${y.amount ? num(y.amount) : ''}" placeholder="45.000" data-input="payAmount"></div>
-    <div class="quick four">${PAY_PRESETS.map((v) => `<button type="button" class="${String(v) === y.amount ? 'on' : ''}" data-action="payPreset" data-v="${v}">${num(v)}</button>`).join('')}</div>
+    <div class="field section"><label for="payAmount">${fromCart ? 'Tổng tiền theo đơn món' : 'Số tiền'} (VNĐ)</label><input id="payAmount" class="amountbig" inputmode="numeric" autocomplete="off" value="${y.amount ? num(y.amount) : ''}" placeholder="45.000" data-input="payAmount" ${fromCart ? 'readonly aria-readonly="true"' : ''}></div>
+    ${fromCart ? `<div class="orderlines">${cartLines('pay').map((l) => `${l.qty}× ${esc(l.item.name)}`).join(' · ')}</div>` : `<div class="quick four">${PAY_PRESETS.map((v) => `<button type="button" class="${String(v) === y.amount ? 'on' : ''}" data-action="payPreset" data-v="${v}">${num(v)}</button>`).join('')}</div>`}
     <div class="field"><label for="payNote">Số bàn / ghi chú (tuỳ chọn)</label><input id="payNote" maxlength="80" value="${esc(y.note)}" data-input="payNote" placeholder="Bàn 5 · 2 bạc xỉu"></div>
     <div class="notice ${ok || !n ? '' : 'error'}" id="payInfo">${esc(msg)}</div>
     ${y.err ? `<div class="notice error" role="alert">${esc(y.err)}</div>` : ''}
-    <button class="btn full" id="payBtn" data-action="payConfirm" ${ok ? '' : 'disabled'}>${n ? 'Thanh toán ' + money(n) : 'Thanh toán'}</button></div>
-    <div class="panel"><h2>Cách tự thanh toán</h2><p class="sub">1. Gọi món, hỏi nhân viên số tiền hóa đơn.</p><p class="sub">2. Nhập đúng số tiền, bấm <b>Thanh toán</b>.</p><p class="sub">3. Đưa màn hình <b>"Đã thanh toán"</b> cho nhân viên xem (có đồng hồ đang chạy để xác nhận).</p>
-    <div class="notice">Tiền được trừ ngay từ thẻ của bạn. Nhập nhầm số tiền? Báo nhân viên để quán hoàn lại vào thẻ.</div></div></div>`;
+    <button class="btn full" id="payBtn" data-action="payConfirm" ${ok ? '' : 'disabled'}>${n ? 'Thanh toán ' + money(n) : 'Thanh toán'}</button></div>`;
 }
 
 function paidView(t) {
   return `<div class="paid" role="status"><div class="paidtick">${icon('check', 46)}</div><div class="paidlbl">ĐÃ THANH TOÁN</div>
-    <div class="paidamt">${money(t.amount)}</div><div class="paidname">${esc(S.me.user.display_name)} · <span class="cardcode">${esc(t.card_code || '')}</span></div>
+    <div class="paidamt">${money(t.amount)}</div>${t.items?.length ? `<div class="paiditems">${t.items.map((l) => `${l.qty}× ${esc(l.name)}`).join('<br>')}</div>` : ''}<div class="paidname">${esc(S.me.user.display_name)} · <span class="cardcode">${esc(t.card_code || '')}</span></div>
     <div class="paidclock"><span class="livedot" aria-hidden="true"></span><span id="paidClock">${clockNow()}</span></div>
     <div class="paidmeta">${esc(t.code)} · ${dt(t.created_at)}<br>Số dư còn ${money(t.balance_after)}</div>
     <div class="paidhint">Đưa màn hình này cho nhân viên xem</div>
@@ -297,12 +309,13 @@ function refreshPayUI() {
   if (btn) { btn.disabled = !ok; btn.textContent = n ? 'Thanh toán ' + money(n) : 'Thanh toán'; }
   if (info && w) { info.textContent = !n ? 'Nhập đúng số tiền trên hóa đơn.' : n > w.balance ? `Số dư không đủ (còn ${money(w.balance)}). Nạp thêm tại quầy.` : max && n > max ? `Mỗi lần tự thanh toán tối đa ${money(max)}. Vui lòng thanh toán tại quầy.` : `Số dư sau thanh toán: ${money(w.balance - n)}`; info.classList.toggle('error', !!n && !ok); }
 }
-inputs.payAmount = (el) => { const y = PY(); y.amount = el.value.replace(/\D/g, '').replace(/^0+/, '').slice(0, 9); const shown = y.amount ? num(y.amount) : ''; if (el.value !== shown) el.value = shown; y.key = null; refreshPayUI(); };
+inputs.payAmount = (el) => { if (payCart()) return; const y = PY(); y.amount = el.value.replace(/\D/g, '').replace(/^0+/, '').slice(0, 9); const shown = y.amount ? num(y.amount) : ''; if (el.value !== shown) el.value = shown; y.key = null; refreshPayUI(); };
 inputs.payNote = (el) => { PY().note = el.value; PY().key = null; };
 actions.payPreset = (el) => { const y = PY(); y.amount = el.dataset.v; y.key = null; render(); };
 actions.payConfirm = () => {
   const y = PY(), w = D().wallet, n = Number(y.amount);
   openModal('Xác nhận thanh toán', `<div class="lineitem"><span>Cửa hàng</span><b>${esc(S.me.store?.name || 'LAM COFFEE')}</b></div>
+    ${payCart() ? `<div class="lineitem"><span>Đơn món</span><b style="text-align:right;font-weight:600">${cartLines('pay').map((l) => `${l.qty}× ${esc(l.item.name)}`).join('<br>')}</b></div>` : ''}
     <div class="lineitem"><span>Số tiền</span><b style="font-size:22px">${money(n)}</b></div>
     <div class="lineitem"><span>Số dư sau</span><b>${money(w.balance - n)}</b></div>${y.note ? `<div class="lineitem"><span>Ghi chú</span><b>${esc(y.note)}</b></div>` : ''}
     <div class="notice">Kiểm tra đúng số tiền hóa đơn trước khi xác nhận.</div>
@@ -313,14 +326,16 @@ actions.payCommit = async (el) => {
   y.key ||= newKey(); // giữ nguyên key khi thử lại => không bao giờ trừ hai lần
   await busy(el, async () => {
     try {
-      const r = await post('/api/me/pay', { amount: Number(y.amount), note: y.note || undefined }, { 'Idempotency-Key': y.key }, 20000);
+      const r = await post('/api/me/pay', { amount: Number(y.amount), note: y.note || undefined, items: payCart() ? cartOrder('pay') : undefined }, { 'Idempotency-Key': y.key }, 20000);
       closeModal();
+      clearCart('pay');
       Object.assign(y, { done: r.receipt, amount: '', note: '', key: null, err: '' });
       render(); startPaidClock(); hooks.refresh();
     } catch (e) {
       closeModal();
       y.err = e.code === 'NETWORK_UNKNOWN' ? 'Mất kết nối, chưa rõ đã trừ tiền chưa. Bấm Thanh toán lại: hệ thống tự nhận ra và KHÔNG trừ hai lần.' : e.message;
       if (e.code !== 'NETWORK_UNKNOWN') y.key = null;
+      if (e.code === 'MENU_CHANGED') { try { await loadMenu(true); } catch { /* bỏ qua */ } onCart.pay(); }
       render();
     }
   });

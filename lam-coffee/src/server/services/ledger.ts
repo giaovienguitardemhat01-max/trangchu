@@ -22,6 +22,7 @@ export interface PostInput {
   topupRequestId?: string | null;
   checkoutId?: string | null;
   channel?: 'counter' | 'self';
+  items?: unknown[] | null;
   requestId?: string;
   ip?: string;
 }
@@ -41,11 +42,11 @@ export async function postTransaction(c: Tx, p: PostInput) {
   const code = 'GD' + String(seq.rows[0].n).padStart(6, '0');
   const tx = await c.query(
     `INSERT INTO transactions(code, wallet_id, card_id, store_id, actor_user_id, kind, amount, balance_before, balance_after,
-       idempotency_key, request_hash, payment_method, external_reference, note, original_tx_id, reason, topup_request_id, checkout_id, channel)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19) RETURNING id, created_at`,
+       idempotency_key, request_hash, payment_method, external_reference, note, original_tx_id, reason, topup_request_id, checkout_id, channel, items)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20) RETURNING id, created_at`,
     [code, p.walletId, p.cardId, p.storeId, p.actorUserId, p.kind, p.amount, before, after, p.idempotencyKey, p.requestHash,
       p.paymentMethod ?? null, p.externalReference ?? null, p.note ?? null, p.originalTxId ?? null, p.reason ?? null,
-      p.topupRequestId ?? null, p.checkoutId ?? null, p.channel ?? 'counter'],
+      p.topupRequestId ?? null, p.checkoutId ?? null, p.channel ?? 'counter', p.items ? JSON.stringify(p.items) : null],
   );
   const txId = tx.rows[0].id as string;
   await c.query('INSERT INTO ledger_entries(transaction_id, wallet_id, signed_delta, effective_at) VALUES ($1,$2,$3,$4)', [txId, p.walletId, delta, tx.rows[0].created_at]);
@@ -59,7 +60,7 @@ export async function postTransaction(c: Tx, p: PostInput) {
 }
 
 const RECEIPT_SQL = `
-  SELECT t.id, t.code, t.kind, t.amount, t.balance_before, t.balance_after, t.status, t.payment_method, t.external_reference, t.channel,
+  SELECT t.id, t.code, t.kind, t.amount, t.balance_before, t.balance_after, t.status, t.payment_method, t.external_reference, t.channel, t.items,
          t.note, t.reason, t.created_at, t.idempotency_key, t.request_hash, t.original_tx_id, t.actor_user_id, t.wallet_id,
          c.public_code AS card_code, au.display_name AS actor_name, cu.display_name AS customer_name,
          o.code AS original_code, (SELECT r.code FROM transactions r WHERE r.original_tx_id=t.id AND r.kind='REFUND') AS refund_code,
@@ -79,7 +80,7 @@ export function publicReceipt(t: Record<string, unknown>) {
   if (!t) return null;
   return {
     id: t.id, code: t.code, kind: t.kind, amount: t.amount, balance_before: t.balance_before, balance_after: t.balance_after,
-    status: t.status, channel: t.channel, payment_method: t.payment_method, external_reference: t.external_reference, note: t.note, reason: t.reason,
+    status: t.status, channel: t.channel, items: t.items ?? null, payment_method: t.payment_method, external_reference: t.external_reference, note: t.note, reason: t.reason,
     created_at: t.created_at, card_code: t.card_code, actor_name: t.actor_name, customer_name: t.customer_name,
     original_code: t.original_code, refund_code: t.refund_code, bonus: t.bonus ?? null,
   };

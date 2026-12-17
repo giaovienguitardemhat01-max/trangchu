@@ -1,5 +1,5 @@
 export type ErrorCode =
-  | 'INSUFFICIENT_BALANCE' | 'CARD_LOCKED' | 'QR_EXPIRED' | 'QR_INVALID' | 'CHECKOUT_CONSUMED'
+  | 'INSUFFICIENT_BALANCE' | 'CARD_LOCKED' | 'QR_EXPIRED' | 'QR_INVALID' | 'CHECKOUT_CONSUMED' | 'MENU_CHANGED'
   | 'CHECKOUT_EXPIRED' | 'AMOUNT_INVALID' | 'FORBIDDEN' | 'CONFLICT_BALANCE' | 'IDEMPOTENCY_CONFLICT'
   | 'AUTH_EXPIRED' | 'AUTH_REQUIRED' | 'NETWORK_UNKNOWN' | 'NOT_FOUND' | 'VALIDATION' | 'RATE_LIMITED'
   | 'OTP_INVALID' | 'OTP_EXPIRED' | 'OTP_TOO_MANY' | 'IDENTITY_CONFLICT' | 'CSRF' | 'ALREADY_REFUNDED'
@@ -11,6 +11,7 @@ const MESSAGES: Record<ErrorCode, [number, string]> = {
   CARD_LOCKED: [409, 'Thẻ đang bị khóa. Không thể giao dịch.'],
   QR_EXPIRED: [410, 'Mã QR đã hết hạn. Nhờ khách mở mã mới.'],
   QR_INVALID: [400, 'Mã QR không thuộc hệ thống LAM hoặc đã được sử dụng.'],
+  MENU_CHANGED: [409, 'Menu vừa thay đổi. Tải lại menu rồi chọn lại.'],
   CHECKOUT_CONSUMED: [409, 'Phiên quét này đã được dùng. Vui lòng quét lại mã của khách.'],
   CHECKOUT_EXPIRED: [410, 'Phiên quét đã hết hạn. Vui lòng quét lại mã của khách.'],
   AMOUNT_INVALID: [400, 'Số tiền không hợp lệ. Nhập số nguyên dương (VNĐ).'],

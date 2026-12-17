@@ -9,7 +9,7 @@ const QR_TTL = 120;
 const MSG = {
   INSUFFICIENT_BALANCE: [409, 'Số dư không đủ để thanh toán.'], CARD_LOCKED: [409, 'Thẻ đang bị khóa. Không thể giao dịch.'],
   QR_EXPIRED: [410, 'Mã QR đã hết hạn. Nhờ khách mở mã mới.'], QR_INVALID: [400, 'Mã QR không thuộc hệ thống LAM hoặc đã được sử dụng.'],
-  CHECKOUT_CONSUMED: [409, 'Phiên quét này đã được dùng. Vui lòng quét lại mã của khách.'], CHECKOUT_EXPIRED: [410, 'Phiên quét đã hết hạn. Vui lòng quét lại mã của khách.'],
+  MENU_CHANGED: [409, 'Menu vừa thay đổi. Tải lại menu rồi chọn lại.'], CHECKOUT_CONSUMED: [409, 'Phiên quét này đã được dùng. Vui lòng quét lại mã của khách.'], CHECKOUT_EXPIRED: [410, 'Phiên quét đã hết hạn. Vui lòng quét lại mã của khách.'],
   AMOUNT_INVALID: [400, 'Số tiền không hợp lệ. Nhập số nguyên dương (VNĐ).'], FORBIDDEN: [403, 'Bạn không có quyền thực hiện thao tác này.'],
   IDEMPOTENCY_CONFLICT: [409, 'Mã yêu cầu đã dùng cho một giao dịch khác.'], AUTH_REQUIRED: [401, 'Vui lòng đăng nhập.'], AUTH_INVALID: [401, 'Số điện thoại hoặc mật khẩu không đúng.'], PASSWORD_CHANGE_REQUIRED: [403, 'Vui lòng đổi mật khẩu trước khi tiếp tục.'], NOT_FOUND: [404, 'Không tìm thấy dữ liệu.'],
   VALIDATION: [400, 'Dữ liệu không hợp lệ.'], RATE_LIMITED: [429, 'Bạn thao tác quá nhanh. Vui lòng thử lại sau.'], OTP_INVALID: [400, 'Mã OTP không đúng.'],
@@ -49,8 +49,10 @@ function parseAmount(v) {
 // ---------------- Trạng thái ----------------
 let D;
 function save() { try { localStorage.setItem(KEY, JSON.stringify(D)); } catch { /* bộ nhớ không khả dụng: chỉ giữ trong phiên */ } }
+const DEFAULT_MENU = [["Cà Phê Pha Máy", "Đen (Nóng/Đá)", 32000, 100], ["Cà Phê Pha Máy", "Nâu (Nóng/Đá)", 38000, 101], ["Cà Phê Pha Máy", "Phê Xỉu (Nóng/Đá)", 42000, 102], ["Cà Phê Pha Máy", "Cà Phê Muối", 42000, 103], ["Cà Phê Pha Máy", "Cà Phê Dừa", 42000, 104], ["Cà Phê Pha Máy", "Cà Phê Hạnh Nhân Machiato", 49000, 105], ["Trà Sữa", "Olong Nguyên Vị", 49000, 200], ["Trà Sữa", "Olong Nướng", 52000, 201], ["Trà Sữa", "Olong Gạo Rang", 49000, 202], ["Trà Sữa", "Olong Hạnh Nhân Sữa Dừa", 52000, 203], ["Trà Sữa", "Hồng Trà Sữa", 49000, 204], ["Trà Sữa", "Hồng Trà Kem Cheese", 52000, 205], ["Trà Trái Cây", "Trà Quýt Lam's", 55000, 300], ["Trà Trái Cây", "Trà Dứa Dừa", 45000, 301], ["Trà Trái Cây", "Trà Hibicus Hạt Chia", 45000, 302], ["Trà Trái Cây", "Trà Cam Đào Mật Ong", 49000, 303], ["Trà Trái Cây", "Trà Hibicus Vải Hoa Hồng", 49000, 304], ["Trà Trái Cây", "Trà Lựu Mâm Xôi", 49000, 305], ["Trà Trái Cây", "Trà Dưa Lưới", 49000, 306], ["Matcha / Chocolate", "Matcha Latte (Nóng/Đá)", 49000, 400], ["Matcha / Chocolate", "Matcha Coco", 49000, 401], ["Matcha / Chocolate", "Matcha Nước Dừa", 49000, 402], ["Matcha / Chocolate", "Matcha Quýt Vàng", 45000, 403], ["Matcha / Chocolate", "Chocolate (Nóng/Đá)", 49000, 404], ["Matcha / Chocolate", "Chocolate Kem Cheese", 49000, 405], ["Matcha / Chocolate", "Chocolate Kem Dừa Non", 49000, 406], ["Nước Ép Trái Cây", "Nước Cam", 42000, 500], ["Nước Ép Trái Cây", "Nước Thơm", 42000, 501], ["Nước Ép Trái Cây", "Nước Dưa Hấu", 42000, 502], ["Nước Ép Trái Cây", "Dừa Tươi", 49000, 503], ["Nước Ép Trái Cây", "Cam - Dưa Hấu", 45000, 504], ["Nước Ép Trái Cây", "Thơm - Tắc - Hạt Chia", 45000, 505], ["Yogurt", "Yogurt Đá", 39000, 600], ["Yogurt", "Yogurt Hạt Đác", 45000, 601], ["Yogurt", "Yogurt Xoài", 55000, 602], ["Yogurt", "Yogurt Việt Quất", 55000, 603], ["Yogurt", "Yogurt Cam Vàng", 49000, 604], ["Yogurt", "Yogurt Phúc Bồn Tử", 55000, 605], ["Đá Xay", "Matcha Dừa Non", 55000, 700], ["Đá Xay", "Chocomint", 55000, 701], ["Đá Xay", "Kumquat Đào", 42000, 702], ["Sinh Tố", "Sinh Tố Bơ", 49000, 800], ["Sinh Tố", "Sinh Tố Mãng Cầu", 49000, 801]];
+function ensureMenu() { if (!D.menu) D.menu = DEFAULT_MENU.map(([category, name, price, sort_order]) => ({ id: uid(), category, name, price, sort_order, active: true })); }
 function load() {
-  try { const s = localStorage.getItem(KEY); if (s) { D = JSON.parse(s); return; } } catch { /* bỏ qua */ }
+  try { const s = localStorage.getItem(KEY); if (s) { D = JSON.parse(s); ensureMenu(); return; } } catch { /* bỏ qua */ }
   seed();
 }
 
@@ -82,6 +84,7 @@ function seed() {
   postTx({ wallet: w(ma), actor: staff.id, kind: 'DEBIT', amount: 100000, note: 'Hóa đơn tại quầy', at: ago(0, 2) });
   const ghCard = D.cards.find((c) => c.walletId === w(gh).id);
   ghCard.status = 'locked'; ghCard.reason = 'Thẻ demo đang khóa';
+  ensureMenu();
   save();
 }
 
@@ -90,13 +93,13 @@ const walletOfUser = (id) => D.wallets.find((w) => w.userId === id);
 const userById = (id) => D.users.find((u) => u.id === id);
 function audit(action, actor, extra = {}) { D.audit.push({ id: D.audit.length + 1, action, actor, created_at: now(), ...extra }); }
 
-function postTx({ wallet, actor, kind, amount, method = null, note = null, reason = null, original = null, key = null, hash = null, topup = null, checkout = null, ref = null, at }) {
+function postTx({ wallet, actor, kind, amount, method = null, note = null, reason = null, original = null, key = null, hash = null, topup = null, checkout = null, ref = null, at, items = null }) {
   const before = wallet.balance;
   const after = kind === 'DEBIT' ? before - amount : before + amount;
   if (after < 0) fail('INSUFFICIENT_BALANCE');
   const card = cardOfWallet(wallet.id);
   const t = { id: uid(), code: 'GD' + String(++D.txSeq).padStart(6, '0'), wallet_id: wallet.id, card_code: card?.code, actor, kind, amount, balance_before: before, balance_after: after,
-    payment_method: method, external_reference: ref, note, reason, original_tx_id: original, key, hash, topup_request_id: topup, checkout_id: checkout, created_at: at || now(), status: 'posted' };
+    payment_method: method, external_reference: ref, note, reason, original_tx_id: original, key, hash, topup_request_id: topup, checkout_id: checkout, created_at: at || now(), status: 'posted', items };
   wallet.balance = after;
   D.txs.push(t);
   audit('tx.' + kind.toLowerCase(), actor, { target_type: 'transaction', metadata: { code: t.code, amount } });
@@ -110,7 +113,7 @@ function receipt(t) {
   const bon = D.txs.find((x) => x.original_tx_id === t.id && x.kind === 'BONUS');
   return { id: t.id, code: t.code, kind: t.kind, amount: t.amount, balance_before: t.balance_before, balance_after: t.balance_after, status: 'posted',
     payment_method: t.payment_method, channel: t.channel || 'counter', external_reference: t.external_reference, note: t.note, reason: t.reason, created_at: t.created_at, card_code: t.card_code,
-    actor_name: userById(t.actor)?.name, customer_name: userById(w.userId)?.name, original_code: orig?.code || null, refund_code: ref?.code || null, bonus: bon ? { code: bon.code, amount: bon.amount, balance_after: bon.balance_after } : null };
+    actor_name: userById(t.actor)?.name, customer_name: userById(w.userId)?.name, original_code: orig?.code || null, refund_code: ref?.code || null, bonus: bon ? { code: bon.code, amount: bon.amount, balance_after: bon.balance_after } : null, items: t.items || null };
 }
 
 // ---------------- Phiên ----------------
@@ -321,6 +324,35 @@ on('POST', /^\/api\/me\/topup-requests\/([\w-]+)\/cancel$/, (_b, _q, m) => {
   if (!t) fail('REQUEST_NOT_PENDING'); t.status = 'cancelled'; return { ok: true };
 });
 
+// ---- Menu ----
+function priceOrder(raw, amount) {
+  if (raw == null) return null;
+  if (!Array.isArray(raw) || raw.length > 60) fail('VALIDATION', 'Đơn món không hợp lệ.');
+  const m = new Map();
+  for (const it of raw) { const q = Number(it?.qty); if (typeof it?.id !== 'string' || !Number.isInteger(q) || q < 1 || q > 99) fail('VALIDATION', 'Đơn món không hợp lệ.'); m.set(it.id, (m.get(it.id) || 0) + q); }
+  if (!m.size) return null;
+  const lines = [...m.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([id, qty]) => { const x = D.menu.find((i) => i.id === id && i.active); if (!x) fail('MENU_CHANGED', 'Có món vừa ngừng bán hoặc đã đổi. Tải lại menu rồi chọn lại.'); return { id, name: x.name, price: x.price, qty }; });
+  if (lines.reduce((s, l) => s + l.price * l.qty, 0) !== amount) fail('MENU_CHANGED', 'Giá món vừa được cập nhật. Tải lại menu rồi kiểm tra lại tổng tiền.');
+  return lines;
+}
+const orderSummary = (lines) => lines.map((l) => `${l.qty}× ${l.name}`).join(', ').slice(0, 190);
+const menuSorted = (all) => D.menu.filter((x) => all || x.active).sort((a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name));
+on('GET', /^\/api\/menu$/, (_b, q) => { const a = actor(); return { items: menuSorted(q.all === '1' && a.role === 'owner') }; });
+function menuInput(b, x) {
+  const s = (v, max, l) => { const t = typeof v === 'string' ? v.trim().replace(/\s+/g, ' ') : ''; if (!t || t.length > max) fail('VALIDATION', `${l} không hợp lệ (1–${max} ký tự).`); return t; };
+  const pr = (v) => { const n = Number(String(v ?? '').replace(/[.\s,]/g, '')); if (!Number.isSafeInteger(n) || n <= 0 || n > 10_000_000) fail('VALIDATION', 'Giá phải là số nguyên dương VNĐ (tối đa 10.000.000).'); return n; };
+  return { category: b.category !== undefined ? s(b.category, 40, 'Nhóm món') : x.category, name: b.name !== undefined ? s(b.name, 60, 'Tên món') : x.name, price: b.price !== undefined ? pr(b.price) : x.price, active: typeof b.active === 'boolean' ? b.active : x ? x.active : true };
+}
+on('POST', /^\/api\/admin\/menu$/, (b) => {
+  const a = actor(); needOwner(a);
+  const v = menuInput(b, null);
+  const same = D.menu.filter((x) => x.category === v.category);
+  const sort_order = same.length ? Math.max(...same.map((x) => x.sort_order)) + 1 : (Math.floor(Math.max(0, ...D.menu.map((x) => x.sort_order)) / 100) + 1) * 100;
+  const it = { id: uid(), ...v, active: true, sort_order }; D.menu.push(it); audit('menu.created', a.userId); return it;
+});
+on('PATCH', /^\/api\/admin\/menu\/([\w-]+)$/, (b, _q, m) => { const a = actor(); needOwner(a); const x = D.menu.find((i) => i.id === m[1]); if (!x) fail('NOT_FOUND'); Object.assign(x, menuInput(b, x)); audit('menu.updated', a.userId); return x; });
+on('DELETE', /^\/api\/admin\/menu\/([\w-]+)$/, (_b, _q, m) => { const a = actor(); needOwner(a); const i = D.menu.findIndex((x) => x.id === m[1]); if (i < 0) fail('NOT_FOUND'); D.menu.splice(i, 1); audit('menu.deleted', a.userId); return { ok: true }; });
+
 // ---- Quầy ----
 function coView(a, co) {
   const card = D.cards.find((c) => c.id === co.cardId); const w = D.wallets.find((x) => x.id === card.walletId); const u = userById(w.userId);
@@ -337,14 +369,16 @@ on('POST', /^\/api\/me\/pay$/, (b, _q, _m, h) => {
   const a = actor(); const key = h['idempotency-key'];
   if (!key || !/^[A-Za-z0-9_-]{16,80}$/.test(key)) fail('VALIDATION', 'Thiếu hoặc sai Idempotency-Key.');
   const amount = parseAmount(b.amount); const note = String(b.note || '').trim().slice(0, 80) || null;
-  const hash = JSON.stringify(['self', amount, note]);
+  const hash = JSON.stringify(['self', amount, note, b.items || null]);
   const prev = D.txs.find((t) => t.actor === a.userId && t.key === key);
   if (prev) { if (prev.hash !== hash) fail('IDEMPOTENCY_CONFLICT'); return { receipt: receipt(prev), replayed: true }; }
   const s = D.store.settings;
   if (!s.self_pay_enabled) fail('FORBIDDEN', 'Quán đang tắt tự thanh toán bằng mã QR. Vui lòng thanh toán tại quầy.');
   const max = s.self_pay_max ?? s.debit_max; if (max && amount > max) fail('LIMIT_EXCEEDED');
   const w = walletOfUser(a.userId); if (cardOfWallet(w.id).status !== 'active') fail('CARD_LOCKED');
-  const t = postTx({ wallet: w, actor: a.userId, kind: 'DEBIT', amount, note: note ? 'Khách tự thanh toán · ' + note : 'Khách tự thanh toán (QR quán)', key, hash });
+  const lines = priceOrder(b.items, amount);
+  const detail = [lines ? orderSummary(lines) : null, note].filter(Boolean).join(' · ');
+  const t = postTx({ wallet: w, actor: a.userId, kind: 'DEBIT', amount, note: detail ? ('Khách tự thanh toán · ' + detail).slice(0, 200) : 'Khách tự thanh toán (QR quán)', key, hash, items: lines });
   t.channel = 'self';
   return { receipt: receipt(t), replayed: false, _status: 201 };
 });
@@ -412,13 +446,14 @@ function checkCommit(a, b) {
 }
 on('POST', /^\/api\/pos\/transactions\/preview$/, (b) => {
   const { w, amount, after } = checkCommit(actor(), b);
+  const lines = b.kind === 'DEBIT' ? priceOrder(b.items, amount) : null;
   const bonus = b.kind === 'TOPUP' ? bonusFor(amount) : 0;
-  return { kind: b.kind, amount, bonus, balance_before: w.balance, balance_after: after + bonus };
+  return { kind: b.kind, amount, bonus, balance_before: w.balance, balance_after: after + bonus, items: lines };
 });
 on('POST', /^\/api\/pos\/transactions$/, (b, _q, _m, h) => {
   const a = actor(); const key = h['idempotency-key'];
   if (!key || !/^[A-Za-z0-9_-]{16,80}$/.test(key)) fail('VALIDATION', 'Thiếu hoặc sai Idempotency-Key.');
-  const hash = JSON.stringify([b.checkout_id, b.kind, b.amount, b.payment_method || null, b.topup_request_id || null, b.external_reference || null, b.note || null]);
+  const hash = JSON.stringify([b.checkout_id, b.kind, b.amount, b.payment_method || null, b.topup_request_id || null, b.external_reference || null, b.note || null, b.items || null]);
   const prev = D.txs.find((t) => t.actor === a.userId && t.key === key);
   if (prev) { if (prev.hash !== hash) fail('IDEMPOTENCY_CONFLICT'); return { receipt: receipt(prev), replayed: true, _status: 200 }; }
   const { co, w, amount } = checkCommit(a, b);
@@ -429,7 +464,8 @@ on('POST', /^\/api\/pos\/transactions$/, (b, _q, _m, h) => {
     if (req.status !== 'pending') fail('REQUEST_NOT_PENDING');
     if (req.amount !== amount) fail('VALIDATION', 'Số tiền không khớp yêu cầu nạp của khách.');
   }
-  const t = postTx({ wallet: w, actor: a.userId, kind: b.kind, amount, method: b.payment_method || null, note: b.note || null, ref: b.external_reference || null, key, hash, topup: req?.id, checkout: co.id });
+  const lines = b.kind === 'DEBIT' ? priceOrder(b.items, amount) : null;
+  const t = postTx({ wallet: w, actor: a.userId, kind: b.kind, amount, items: lines, method: b.payment_method || null, note: b.note || (lines ? orderSummary(lines) : null), ref: b.external_reference || null, key, hash, topup: req?.id, checkout: co.id });
   if (b.kind === 'TOPUP' && bonusFor(amount) > 0) postTx({ wallet: w, actor: a.userId, kind: 'BONUS', amount: bonusFor(amount), original: t.id, note: `Tặng ${D.store.settings.bonus_percent}% khi nạp`, key: key + ':bonus', hash });
   co.consumed = true;
   if (req) { req.status = 'confirmed'; req.confirmed_tx_id = t.id; }
@@ -555,8 +591,13 @@ on('GET', /^\/api\/admin\/reports\/reconciliation$/, (_b, q) => {
     expected_closing: expected, closing_ledger: closing, period_discrepancy: closing - expected, wallets_total_now: wallets, ledger_total_now: ledger,
     wallet_ledger_discrepancy: wallets - ledger, closing_vs_wallets_discrepancy: r.to >= localDay(Date.now()) ? wallets - expected : null,
     locked_balance: D.wallets.filter((w) => cardOfWallet(w.id)?.status === 'locked').reduce((s, w) => s + w.balance, 0), mismatched_wallets: 0,
-    by_staff: Object.values(byActor), pending_topups: D.topups.filter((t) => t.status === 'pending').map((t) => { const w = D.wallets.find((x) => x.id === t.wallet_id); return { ...t, card_code: cardOfWallet(w.id).code, display_name: userById(w.userId).name }; }) };
+    top_items: topItems(inP), by_staff: Object.values(byActor), pending_topups: D.topups.filter((t) => t.status === 'pending').map((t) => { const w = D.wallets.find((x) => x.id === t.wallet_id); return { ...t, card_code: cardOfWallet(w.id).code, display_name: userById(w.userId).name }; }) };
 });
+function topItems(txs) {
+  const m = {};
+  for (const t of txs) if (t.kind === 'DEBIT' && t.items && !D.txs.some((x) => x.original_tx_id === t.id && x.kind === 'REFUND')) for (const l of t.items) { const x = (m[l.name] ||= { name: l.name, qty: 0, revenue: 0 }); x.qty += l.qty; x.revenue += l.qty * l.price; }
+  return Object.values(m).sort((a, b) => b.qty - a.qty || b.revenue - a.revenue).slice(0, 15);
+}
 on('GET', /^\/api\/admin\/staff$/, () => {
   const a = actor(); needOwner(a);
   return { members: D.members.map((m) => { const u = userById(m.userId); return { id: m.id, user_id: u.id, role: m.role, permissions: m.role === 'owner' ? PERMS_ALL : m.perms, status: m.status, display_name: u.name, phone_masked: maskPhone(u.phone), email_masked: null, is_self: u.id === a.userId }; }),

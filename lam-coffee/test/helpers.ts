@@ -60,6 +60,7 @@ export class Agent {
   get = (u: string) => this.req('GET', u);
   post = (u: string, b?: unknown, h?: Record<string, string>) => this.req('POST', u, b, h);
   patch = (u: string, b?: unknown) => this.req('PATCH', u, b);
+  del = (u: string) => this.req('DELETE', u, {});
 }
 
 /** Đăng nhập nhanh bằng danh tính đã xác minh (bỏ qua OTP; flow OTP có test riêng). */

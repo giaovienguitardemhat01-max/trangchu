@@ -307,6 +307,15 @@ export async function reconciliation(ctx: Ctx, actor: Actor, q: { range?: string
      GROUP BY 1, 2 ORDER BY 1`,
     [ctx.storeId, from, to],
   );
+  // Món bán chạy (giao dịch trừ tiền có đơn món, trừ các giao dịch đã hoàn).
+  const top = await ctx.db.query(
+    `SELECT li->>'name' AS name, sum((li->>'qty')::int)::int AS qty, sum((li->>'qty')::int * (li->>'price')::bigint)::bigint AS revenue
+     FROM transactions t JOIN stores s ON s.id=t.store_id CROSS JOIN LATERAL jsonb_array_elements(t.items) li
+     WHERE t.store_id=$1 AND t.kind='DEBIT' AND t.items IS NOT NULL AND t.created_at >= ${RANGE_SQL} AND t.created_at < ${RANGE_END_SQL}
+       AND NOT EXISTS (SELECT 1 FROM transactions r WHERE r.original_tx_id=t.id AND r.kind='REFUND')
+     GROUP BY 1 ORDER BY qty DESC, revenue DESC LIMIT 15`,
+    [ctx.storeId, from, to],
+  );
   const pending = await ctx.db.query(
     `SELECT r.id, r.amount, r.created_at, r.expires_at, c.public_code AS card_code, u.display_name
      FROM topup_requests r JOIN wallets w ON w.id=r.wallet_id JOIN users u ON u.id=w.user_id
@@ -322,7 +331,7 @@ export async function reconciliation(ctx: Ctx, actor: Actor, q: { range?: string
     wallets_total_now: x.wallets_now, ledger_total_now: x.ledger_now, wallet_ledger_discrepancy: x.wallets_now - x.ledger_now,
     closing_vs_wallets_discrepancy: x.period_includes_now ? x.wallets_now - expected : null,
     locked_balance: x.locked_balance, mismatched_wallets: x.mismatched_wallets,
-    by_staff: byStaff.rows, pending_topups: pending.rows,
+    by_staff: byStaff.rows, pending_topups: pending.rows, top_items: top.rows,
   };
 }
 
