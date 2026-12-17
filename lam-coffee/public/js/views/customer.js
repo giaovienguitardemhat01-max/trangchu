@@ -2,6 +2,7 @@ import { S, render, actions, forms, changes, inputs, openModal, updateModal, clo
 import { get, post, newKey } from '../api.js';
 import { card, esc, icon, money, num, txlist, toast, dt, kindLabel, sign, methodLabel, pager, KINDS, bonusPct, estimateBonus, topupPresets } from '../ui.js';
 import { sendOtp } from './auth.js';
+import { startCamera, stopCamera } from '../camera.js';
 import { loadMenu, menuPicker, cartLines, cartTotal, cartOrder, clearCart, onCart, PICKER_OPTS } from '../menu.js';
 
 PICKER_OPTS.pay = { title: 'Chọn món đã gọi', sub: 'Bấm món bạn đã gọi, hệ thống tự tính tiền. Hoặc bỏ qua và nhập số tiền hóa đơn.' };
@@ -13,7 +14,7 @@ const D = () => (S.data.c ||= { wallet: null, tx: null, txKind: '', txPage: 1, q
 export function customerTitle() {
   const p = S.path;
   if (p === '/app') return `Chào ${S.me.user.display_name}!`;
-  return { '/app/pay': 'Thanh toán tại LAM COFFEE', '/app/card': 'Thẻ thành viên của bạn', '/app/topup': 'Nạp tiền vào thẻ', '/app/history': 'Lịch sử giao dịch', '/app/profile': 'Tài khoản' }[p] || 'LAM COFFEE';
+  return { '/app/scan': 'Quét mã QR thanh toán', '/app/pay': 'Thanh toán tại LAM COFFEE', '/app/card': 'Thẻ thành viên của bạn', '/app/topup': 'Nạp tiền vào thẻ', '/app/history': 'Lịch sử giao dịch', '/app/profile': 'Tài khoản' }[p] || 'LAM COFFEE';
 }
 
 export async function loadCustomer(path) {
@@ -24,6 +25,7 @@ export async function loadCustomer(path) {
   await Promise.all(jobs);
   if (path === '/app') startHomePolling();
   if (path === '/app/card') queueMicrotask(() => startQr());
+  if (path === '/app/scan') { d.scanErr = ''; cleanups.add(stopCamera); }
   if (path === '/app/topup' && S.me.store?.bank_transfer) { try { d.bankQr = await get('/api/me/bank-qr'); } catch { d.bankQr = null; } }
   if (path === '/app/pay' && S.me.store?.self_pay_enabled) { try { await loadMenu(true); } catch { /* vẫn nhập số tiền được */ } }
 }
@@ -56,10 +58,11 @@ export function customerView() {
     const p0 = topupPresets(S.me.store)[0], eb = estimateBonus(S.me.store, p0, totalTop);
     const promo = eb.pct ? `<button class="promo" data-nav="/app/topup"><b>Tặng ${eb.pct}% khi nạp</b><span>Nạp ${money(p0)} nhận ${money(p0 + eb.amount)} vào thẻ${S.me.store.bonus_min_topup ? ` · áp dụng từ ${money(S.me.store.bonus_min_topup)}` : ''}</span></button>` : '';
     return `${lockedNote}${promo}<div class="grid"><div>${card(cardData, { topupBtn: true })}<div class="quick four">
-      <button data-nav="/app/card">${icon('qr')}Hiện mã QR</button><button data-nav="/app/topup">${icon('plus')}Nạp tiền</button><button data-nav="/app/history">${icon('history')}Lịch sử</button>${S.me.store?.self_pay_enabled ? `<button data-nav="/app/pay">${icon('store')}Tự thanh toán</button>` : `<button data-nav="/app/profile">${icon('card')}Thông tin thẻ</button>`}</div>${pend}</div>
+      <button data-nav="/app/card">${icon('qr')}Hiện mã QR</button><button data-nav="/app/topup">${icon('plus')}Nạp tiền</button><button data-nav="/app/history">${icon('history')}Lịch sử</button>${S.me.store?.self_pay_enabled ? `<button data-nav="/app/scan">${icon('camera')}Quét QR</button>` : `<button data-nav="/app/profile">${icon('card')}Thông tin thẻ</button>`}</div>${pend}</div>
       <div class="panel"><div class="headrow"><h2>Thanh toán không tiền mặt</h2>${locked ? '<span class="chip bad">Thẻ khóa</span>' : '<span class="chip">Sẵn sàng</span>'}</div>
       <p class="muted">Khi gọi món, mở mã QR của thẻ để nhân viên quét. Bạn không cần đọc số điện thoại.</p>
       <button class="btn full section" data-nav="/app/card" ${locked ? 'disabled' : ''}>${icon('qr', 22)} Mở mã QR thanh toán</button>
+      ${S.me.store?.self_pay_enabled ? `<button class="btn alt full section" data-nav="/app/scan" ${locked ? 'disabled' : ''}>${icon('camera', 22)} Quét mã QR của quán để trả tiền</button>` : ''}
       <div class="notice">Tiền chỉ bị trừ sau khi nhân viên nhập đúng hóa đơn và xác nhận.</div></div></div>
       ${L ? loyaltyPanels(L) : ''}
       <div class="grid section"><div class="panel"><div class="headrow"><h2>Giao dịch gần đây</h2><button class="link" data-nav="/app/history">Xem tất cả</button></div>
@@ -87,6 +90,7 @@ export function customerView() {
       <div class="panel qrpanel" style="text-align:center"><span class="eyebrow">Mã thanh toán</span><h2>Đưa mã này cho nhân viên</h2>${qrPanel}</div></div>`;
   }
 
+  if (p === '/app/scan') return scanView(locked, lockedNote);
   if (p === '/app/pay') return payView(w, locked, lockedNote);
 
   if (p === '/app/topup') {
@@ -405,3 +409,33 @@ function voucherList(vs) {
   if (!vs?.length) return '';
   return `<h3 class="section">Voucher của bạn</h3><div class="vlist">${vs.map((v) => { const days = Math.ceil((new Date(v.expires_at) - Date.now()) / 86400000); return `<div class="voucher${v.usable ? '' : ' off'}"><div class="vval">−${money(v.value)}</div><div><b>${esc(v.title)}</b><br><small>${v.min_order ? 'Đơn từ ' + money(v.min_order) + ' · ' : ''}${v.usable ? (days <= 1 ? '<b class="vsoon">Hết hạn hôm nay</b>' : `Còn ${days} ngày (HSD ${dshortTime(v.expires_at)})`) : v.status === 'used' ? 'Đã dùng' : 'Đã hết hạn'}</small></div></div>`; }).join('')}</div>`;
 }
+
+// ---------- Khách quét mã QR của quán ngay trong app (giống app ngân hàng / ví) ----------
+function scanView(locked, lockedNote) {
+  if (!S.me.store?.self_pay_enabled) return '<div class="panel"><h2>Quán đang tắt thanh toán bằng mã QR</h2><p class="sub">Vui lòng mở <b>Thẻ QR</b> để nhân viên quét tại quầy.</p><button class="btn full section" data-nav="/app/card">Mở mã QR thẻ</button></div>';
+  if (locked) return lockedNote;
+  const err = D().scanErr;
+  return `<div class="grid"><div class="panel" style="text-align:center"><span class="eyebrow">Quét để trả tiền bằng thẻ LAM</span><h2>Đưa mã QR của quán vào khung</h2>
+    <div class="scan section" id="custscan"><div><div class="scanframe">${icon('qr', 52)}</div><p style="margin-top:9px">Bấm “Mở camera” rồi quét mã QR dán ở quầy / trên bàn</p></div></div>
+    ${err ? `<div class="notice error" role="alert">${esc(err)}</div>` : ''}
+    <button class="btn full section" data-action="custScan" id="custScanBtn">${icon('camera', 20)} Mở camera</button>
+    <button class="btn ghost full section" data-nav="/app/pay">Không quét được? Nhập số tiền luôn</button></div>
+    <div class="panel"><h2>Cách trả tiền</h2><p class="sub">1. Quét mã QR của quán.</p><p class="sub">2. Chọn món hoặc nhập số tiền, chọn voucher nếu có.</p><p class="sub">3. Xác nhận: tiền trừ từ thẻ LAM của bạn. Đưa màn hình "Đã thanh toán" cho nhân viên xem.</p>
+    <div class="notice">Chỉ quét mã QR của LAM COFFEE. Tiền chỉ trừ sau khi bạn bấm xác nhận.</div></div></div>`;
+}
+/** Mã QR của quán chứa đường dẫn .../pay của chính web này. */
+function isStoreQr(text) {
+  try { const u = new URL(text); return u.origin === location.origin && /^\/pay\/?$/.test(u.pathname); } catch { return /\/pay\/?$/.test(String(text)) && String(text).includes(location.host); }
+}
+actions.custScan = async (el) => {
+  const d = D(); d.scanErr = '';
+  el.disabled = true;
+  try {
+    await startCamera(document.getElementById('custscan'), (text) => {
+      stopCamera();
+      if (isStoreQr(text)) { toast('Đã nhận mã QR của quán'); go('/app/pay'); }
+      else { d.scanErr = 'Đây không phải mã QR thanh toán của LAM COFFEE. Hãy quét mã dán tại quầy.'; render(); }
+    });
+  } catch (e) { d.scanErr = String(e.message || '').replace('Hãy nhập mã thẻ.', 'Bấm "Nhập số tiền luôn" bên dưới.'); render(); }
+  finally { el.disabled = false; }
+};
