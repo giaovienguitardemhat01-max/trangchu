@@ -3,7 +3,7 @@ import type { Tx } from '../db.js';
 import { AppError } from '../errors.js';
 import { audit } from './audit.js';
 
-export type Kind = 'TOPUP' | 'DEBIT' | 'REFUND';
+export type Kind = 'TOPUP' | 'DEBIT' | 'REFUND' | 'BONUS';
 
 export interface PostInput {
   storeId: string;
@@ -61,7 +61,8 @@ const RECEIPT_SQL = `
   SELECT t.id, t.code, t.kind, t.amount, t.balance_before, t.balance_after, t.status, t.payment_method, t.external_reference,
          t.note, t.reason, t.created_at, t.idempotency_key, t.request_hash, t.original_tx_id, t.actor_user_id, t.wallet_id,
          c.public_code AS card_code, au.display_name AS actor_name, cu.display_name AS customer_name,
-         o.code AS original_code, (SELECT r.code FROM transactions r WHERE r.original_tx_id=t.id AND r.kind='REFUND') AS refund_code
+         o.code AS original_code, (SELECT r.code FROM transactions r WHERE r.original_tx_id=t.id AND r.kind='REFUND') AS refund_code,
+         (SELECT json_build_object('code', b.code, 'amount', b.amount, 'balance_after', b.balance_after) FROM transactions b WHERE b.original_tx_id=t.id AND b.kind='BONUS') AS bonus
   FROM transactions t
   LEFT JOIN cards c ON c.id=t.card_id
   JOIN users au ON au.id=t.actor_user_id
@@ -79,7 +80,7 @@ export function publicReceipt(t: Record<string, unknown>) {
     id: t.id, code: t.code, kind: t.kind, amount: t.amount, balance_before: t.balance_before, balance_after: t.balance_after,
     status: t.status, payment_method: t.payment_method, external_reference: t.external_reference, note: t.note, reason: t.reason,
     created_at: t.created_at, card_code: t.card_code, actor_name: t.actor_name, customer_name: t.customer_name,
-    original_code: t.original_code, refund_code: t.refund_code,
+    original_code: t.original_code, refund_code: t.refund_code, bonus: t.bonus ?? null,
   };
 }
 
@@ -114,6 +115,7 @@ export async function runIdempotent(
     if (again) return { receipt: publicReceipt(again), replayed: true };
     if (err.code === '23505' && err.constraint === 'tx_one_per_checkout') throw new AppError('CHECKOUT_CONSUMED');
     if (err.code === '23505' && err.constraint === 'tx_one_refund_per_original') throw new AppError('ALREADY_REFUNDED');
+    if (err.code === '23505' && err.constraint === 'tx_one_bonus_per_topup') throw new AppError('CONFLICT_BALANCE');
     if (err.code === '23505' && err.constraint === 'tx_one_per_topup_request') throw new AppError('REQUEST_NOT_PENDING');
     if (err.code === '23514') throw new AppError('CONFLICT_BALANCE');
     throw e;

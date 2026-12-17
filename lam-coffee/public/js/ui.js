@@ -40,8 +40,12 @@ export function icon(k, size) {
 
 export const brand = () => `<div class="brand">${esc(BRAND.word)}<span>${esc(BRAND.sub)}</span></div>`;
 
-const KIND = { TOPUP: 'Nạp tiền', DEBIT: 'Thanh toán tại LAM', REFUND: 'Hoàn tiền' };
-const KIND_SHORT = { TOPUP: 'Nạp tiền', DEBIT: 'Trừ tiền', REFUND: 'Hoàn tiền' };
+const KIND = { TOPUP: 'Nạp tiền', DEBIT: 'Thanh toán tại LAM', REFUND: 'Hoàn tiền', BONUS: 'Tặng khi nạp' };
+const KIND_SHORT = { TOPUP: 'Nạp tiền', DEBIT: 'Trừ tiền', REFUND: 'Hoàn tiền', BONUS: 'Tặng khi nạp' };
+export const KINDS = ['TOPUP', 'BONUS', 'DEBIT', 'REFUND'];
+/** % tặng khi nạp đang áp dụng (từ cấu hình cửa hàng). */
+export const bonusPct = (cfg) => Number(cfg?.bonus_percent) || 0;
+export const bonusOf = (cfg, amount) => { const p = bonusPct(cfg); if (!p || (cfg.bonus_min_topup && amount < cfg.bonus_min_topup)) return 0; return Math.floor((amount * p) / 100); };
 export const kindLabel = (k, short) => (short ? KIND_SHORT : KIND)[k] || k;
 export const sign = (k) => (k === 'DEBIT' ? '−' : '+');
 export const methodLabel = (m) => ({ cash: 'Tiền mặt', bank_transfer_verified: 'Chuyển khoản (đã xác minh)' }[m] || '—');
@@ -61,7 +65,7 @@ export function card({ name, code, balance, status }, opts = {}) {
 
 export function txlist(txs, opts = {}) {
   if (!txs?.length) return `<div class="empty">${esc(opts.empty || 'Chưa có giao dịch phù hợp.')}</div>`;
-  return txs.map((t) => `<button class="rowbtn" data-action="txDetail" data-id="${esc(t.id)}"><div class="lineitem"><div class="tx"><span class="txicon" aria-hidden="true">${t.kind === 'TOPUP' ? '+' : t.kind === 'REFUND' ? '↶' : '−'}</span><div><b>${kindLabel(t.kind)}</b><br><small>${dt(t.created_at)} · ${esc(t.code)}</small></div></div><div style="text-align:right"><div class="${t.kind === 'DEBIT' ? 'minus' : 'plus'} number">${sign(t.kind)}${money(t.amount)}</div><small>Còn ${money(t.balance_after)}</small></div></div></button>`).join('');
+  return txs.map((t) => `<button class="rowbtn" data-action="txDetail" data-id="${esc(t.id)}"><div class="lineitem"><div class="tx"><span class="txicon" aria-hidden="true">${t.kind === 'TOPUP' ? '+' : t.kind === 'REFUND' ? '↶' : t.kind === 'BONUS' ? '%' : '−'}</span><div><b>${kindLabel(t.kind)}</b><br><small>${dt(t.created_at)} · ${esc(t.code)}</small></div></div><div style="text-align:right"><div class="${t.kind === 'DEBIT' ? 'minus' : 'plus'} number">${sign(t.kind)}${money(t.amount)}</div><small>Còn ${money(t.balance_after)}</small></div></div></button>`).join('');
 }
 
 export function metric(label, value, sub, ic, tone) {

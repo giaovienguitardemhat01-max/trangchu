@@ -1,6 +1,6 @@
 import { S, render, actions, forms, changes, openModal, updateModal, closeModal, busy, field, cleanups, hooks, go } from '../core.js';
 import { get, post } from '../api.js';
-import { card, esc, icon, money, txlist, toast, dt, kindLabel, sign, methodLabel, pager } from '../ui.js';
+import { card, esc, icon, money, txlist, toast, dt, kindLabel, sign, methodLabel, pager, KINDS, bonusPct, bonusOf } from '../ui.js';
 import { sendOtp } from './auth.js';
 
 const D = () => (S.data.c ||= { wallet: null, tx: null, txKind: '', txPage: 1, qr: null });
@@ -43,7 +43,8 @@ export function customerView() {
 
   if (p === '/app') {
     const pend = w.pending_topups.length ? `<div class="notice warnbox">Bạn có ${w.pending_topups.length} yêu cầu nạp đang chờ quầy xác nhận (${w.pending_topups.map((x) => money(x.amount)).join(', ')}). Số dư chỉ tăng sau khi nhân viên xác nhận đã nhận tiền.</div>` : '';
-    return `${lockedNote}<div class="grid"><div>${card(cardData, { topupBtn: true })}<div class="quick four">
+    const promo = bonusPct(S.me.store) ? `<button class="promo" data-nav="/app/topup"><b>Tặng ${bonusPct(S.me.store)}% khi nạp</b><span>Nạp 100.000 đ nhận ${money(100000 + bonusOf(S.me.store, 100000))} vào thẻ${S.me.store.bonus_min_topup ? ` · áp dụng từ ${money(S.me.store.bonus_min_topup)}` : ''}</span></button>` : '';
+    return `${lockedNote}${promo}<div class="grid"><div>${card(cardData, { topupBtn: true })}<div class="quick four">
       <button data-nav="/app/card">${icon('qr')}Hiện mã QR</button><button data-nav="/app/topup">${icon('plus')}Nạp tiền</button><button data-nav="/app/history">${icon('history')}Lịch sử</button><button data-nav="/app/profile">${icon('card')}Thông tin thẻ</button></div>${pend}</div>
       <div class="panel"><div class="headrow"><h2>Thanh toán không tiền mặt</h2>${locked ? '<span class="chip bad">Thẻ khóa</span>' : '<span class="chip">Sẵn sàng</span>'}</div>
       <p class="muted">Khi gọi món, mở mã QR của thẻ để nhân viên quét. Bạn không cần đọc số điện thoại.</p>
@@ -77,7 +78,8 @@ export function customerView() {
   if (p === '/app/topup') {
     const presets = [100000, 200000, 500000, 1000000];
     return `${lockedNote}<div class="grid"><div class="panel"><h2>Chọn số tiền nạp</h2><p class="sub">Số dư hiện tại: <b>${money(w.balance)}</b></p>
-      <div class="quick four">${presets.map((n) => `<button type="button" data-action="presetTopup" data-v="${n}">${money(n)}</button>`).join('')}</div>
+      ${bonusPct(S.me.store) ? `<div class="notice promo-note"><b>Ưu đãi: tặng ${bonusPct(S.me.store)}% mỗi lần nạp</b>${S.me.store.bonus_min_topup ? ` (từ ${money(S.me.store.bonus_min_topup)})` : ''}. Tiền tặng cộng ngay khi quầy xác nhận đã nhận tiền.</div>` : ''}
+      <div class="quick four">${presets.map((n) => `<button type="button" data-action="presetTopup" data-v="${n}">${money(n)}${bonusOf(S.me.store, n) ? `<small class="getx">nhận ${money(n + bonusOf(S.me.store, n))}</small>` : ''}</button>`).join('')}</div>
       <form data-form="topupRequest" novalidate><div class="field"><label for="customerAmount">Số tiền khác (VNĐ)</label><input id="customerAmount" name="amount" inputmode="numeric" pattern="[0-9]*" placeholder="200000" required ${locked ? 'disabled' : ''}></div>
       <div class="field"><label for="payMethod">Phương thức</label><select id="payMethod" name="method"><option value="counter">Nạp tại quầy (tiền mặt / chuyển khoản tại quầy)</option><option disabled>Chuyển khoản QR ngân hàng (giai đoạn 2)</option></select></div>
       <button class="btn full" type="submit" ${locked ? 'disabled' : ''}>Tạo yêu cầu nạp tiền</button></form></div>
@@ -89,7 +91,7 @@ export function customerView() {
   if (p === '/app/history') {
     const t = d.tx;
     return `<div class="panel"><div class="headrow"><div><h2>Giao dịch của bạn</h2><p class="sub">${t ? t.total : 0} giao dịch</p></div>
-      <select style="width:auto" aria-label="Lọc giao dịch" data-change="txFilter"><option value="">Tất cả</option>${['TOPUP', 'DEBIT', 'REFUND'].map((k) => `<option value="${k}" ${d.txKind === k ? 'selected' : ''}>${kindLabel(k, true)}</option>`).join('')}</select></div>
+      <select style="width:auto" aria-label="Lọc giao dịch" data-change="txFilter"><option value="">Tất cả</option>${KINDS.map((k) => `<option value="${k}" ${d.txKind === k ? 'selected' : ''}>${kindLabel(k, true)}</option>`).join('')}</select></div>
       ${t ? txlist(t.items, { empty: 'Chưa có giao dịch phù hợp.' }) + pager(t.page, t.total, 20, 'txPage') : loading}</div>`;
   }
 
@@ -154,7 +156,12 @@ async function startQr() {
       } else if (q.status === 'scanned' && !q.result) {
         const w = await get('/api/me/wallet');
         const latest = w.recent?.[0];
-        if (latest && latest.id !== q.issuedBalanceTx) { D().wallet = w; q.result = latest; clearInterval(qrPoll); render(); }
+        if (latest && latest.id !== q.issuedBalanceTx) {
+          // Nạp có khuyến mãi tạo 2 giao dịch (nạp + tặng): hiển thị gộp.
+          const topupTx = latest.kind === 'BONUS' ? w.recent.find((t) => t.kind === 'TOPUP') : null;
+          q.result = topupTx ? { ...topupTx, kind: 'TOPUP', amount: topupTx.amount + latest.amount, balance_after: latest.balance_after, code: topupTx.code + ' + ' + latest.code } : latest;
+          D().wallet = w; clearInterval(qrPoll); render();
+        }
         if (Date.now() - started > 6 * 60_000) clearInterval(qrPoll);
       }
     } catch { /* tạm mất mạng: thử lại lần sau */ }
@@ -175,6 +182,7 @@ forms.topupRequest = async (f) => {
       f.reset();
       await hooks.refresh();
       openModal('Yêu cầu nạp tiền tại quầy', `<div class="summary"><div><small>Mã thẻ</small><br><b class="cardcode">${esc(r.card_code)}</b></div><div style="text-align:right"><small>Số tiền</small><div class="money" style="font-size:24px">${money(r.amount)}</div></div></div>
+        ${bonusOf(S.me.store, r.amount) ? `<div class="notice promo-note">Khi quầy xác nhận, bạn được tặng thêm <b>${money(bonusOf(S.me.store, r.amount))}</b> (${bonusPct(S.me.store)}%) — tổng ${money(r.amount + bonusOf(S.me.store, r.amount))} vào thẻ.</div>` : ''}
         <div class="notice warnbox">Đang chờ xác nhận. Yêu cầu này <b>chưa</b> ghi nhận tiền vào thẻ. Đưa mã QR cho nhân viên và thanh toán tại quầy.</div>
         <button class="btn full" data-action="goCard">Mở mã QR thẻ</button>`);
     } catch (e) { toast(e.message, 'error'); }

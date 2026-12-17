@@ -62,7 +62,7 @@ Thử nhanh luồng quầy trên 1 máy tính: mở 2 cửa sổ (một cửa s�
 | `npm run migrate` | Áp dụng migration SQL trong `migrations/` |
 | `npm run seed` | Dữ liệu demo (bị chặn khi `NODE_ENV=production`) |
 | `npm run owner:bootstrap -- --phone 09xxxxxxxx --name "Tên"` | Gán chủ cửa hàng lần đầu (chạy trên máy chủ) |
-| `npm test` | 39 kiểm thử tích hợp trên PostgreSQL thật (DB `lam_coffee_test`, sẽ bị xóa sạch) |
+| `npm test` | 43 kiểm thử tích hợp trên PostgreSQL thật (DB `lam_coffee_test`, sẽ bị xóa sạch) |
 | `npm run test:e2e` | 12 kịch bản Playwright (DB `lam_coffee_e2e`, cổng 3100) |
 | `npm run lint` · `npm run typecheck` | ESLint · TypeScript |
 | `npm run build` · `npm start` | Build ra `dist/` và chạy production |
@@ -83,6 +83,12 @@ Kiểm thử dùng `TEST_DATABASE_URL` / `E2E_DATABASE_URL` (mặc định `post
 - **Chủ cửa hàng**: toàn quyền (thành viên, khóa/mở thẻ, hoàn tiền, đối soát, xuất CSV, nhân viên, cài đặt, đặt lại mật khẩu, và mọi chức năng quầy).
 - **Quầy / nhân viên** (mặc định): quét QR / tra cứu thẻ, **tạo thẻ khách mới**, **nạp tiền**, **thanh toán (trừ tiền)**. Chủ có thể bật/tắt từng quyền trong **Cài đặt**.
 - **Khách**: thẻ của chính mình.
+
+### Khuyến mãi tặng khi nạp (đang bật 20%)
+- Chương trình hiện tại: **tặng 20% giá trị mỗi lần nạp** (nạp 100.000 → thẻ nhận 120.000). Chủ quán chỉnh trong **Cài đặt → Tặng khi nạp (%)** (0 = tắt) và **Áp dụng từ mức nạp** (để trống = mọi mức). Trang chủ, trang nạp của khách và màn quầy tự cập nhật theo %.
+- Khi quầy xác nhận nạp, hệ thống ghi 2 giao dịch trong cùng một lần: **Nạp tiền** (tiền thật) và **Tặng khi nạp** (khuyến mãi, làm tròn xuống tới đồng). Bấm lặp/thử lại không tặng hai lần.
+- Báo cáo đối soát: đầu kỳ + nạp + **tặng** − trừ + hoàn = cuối kỳ. Đối chiếu két tiền chỉ dùng cột Nạp tiền mặt / chuyển khoản (tiền tặng không có tiền mặt tương ứng).
+- Giới hạn MVP: tiền tặng và tiền nạp gộp chung một số dư (không tách thứ tự tiêu). Nếu sau này cần hoàn tiền mặt hoặc hết hạn riêng tiền tặng, phải tách số dư khuyến mãi.
 
 ### OTP SMS (tuỳ chọn, mặc định tắt)
 Bật bằng `LOGIN_OTP=true` nếu muốn thêm đăng nhập bằng mã SMS.

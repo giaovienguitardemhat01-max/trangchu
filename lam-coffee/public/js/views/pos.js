@@ -1,6 +1,6 @@
 import { S, render, actions, forms, inputs, changes, openModal, updateModal, closeModal, busy, field, cleanups, hooks } from '../core.js';
 import { get, post, newKey, ApiError } from '../api.js';
-import { esc, icon, money, toast, dt, kindLabel, methodLabel, statusChip, pager, num } from '../ui.js';
+import { esc, icon, money, toast, dt, kindLabel, methodLabel, statusChip, pager, num, KINDS, bonusOf, bonusPct } from '../ui.js';
 import { startCamera, stopCamera } from '../camera.js';
 
 const P = () => (S.data.p ||= { checkout: null, mode: 'DEBIT', amount: '', method: 'cash', ref: '', note: '', topupRequestId: null, receipt: null, history: null, histPage: 1, histKind: '', camError: '' });
@@ -46,7 +46,9 @@ function evaluate() {
   if (p.mode === 'DEBIT' && !c.debit_allowed) return { ok: false, msg: 'Tra cứu bằng mã thẻ không có mã xác nhận: chỉ được nạp tiền. Để trừ tiền, quét QR hoặc nhập mã xác nhận 6 số trên màn hình khách.', bad: true };
   if (!(n > 0)) return { ok: false, msg: raw ? 'Số tiền phải là số nguyên dương (VNĐ).' : 'Nhập số tiền để kiểm tra số dư sau giao dịch.' };
   if (p.mode === 'DEBIT' && n > c.balance) return { ok: false, msg: `Số dư không đủ. Thiếu ${money(n - c.balance)}.`, bad: true };
-  return { ok: true, n, after: c.balance + (p.mode === 'DEBIT' ? -n : n), msg: `Số dư sau giao dịch: ${money(c.balance + (p.mode === 'DEBIT' ? -n : n))}` };
+  const bonus = p.mode === 'TOPUP' ? bonusOf(S.me.store, n) : 0;
+  const after = c.balance + (p.mode === 'DEBIT' ? -n : n) + bonus;
+  return { ok: true, n, bonus, after, msg: bonus ? `Tặng thêm ${money(bonus)} (${bonusPct(S.me.store)}%). Số dư sau giao dịch: ${money(after)}` : `Số dư sau giao dịch: ${money(after)}` };
 }
 
 function identifyPanel(isLookup) {
@@ -69,7 +71,7 @@ function cardSummary(c) {
 }
 
 function receiptBox(r) {
-  return `<div class="receipt" role="status" data-testid="receipt"><span class="tick">${icon('check')}</span><div><b>${r.kind === 'DEBIT' ? 'Thanh toán thành công!' : 'Nạp tiền thành công!'}</b><br>${r.kind === 'DEBIT' ? 'Đã trừ' : 'Đã nạp'} <b>${money(r.amount)}</b> · ${esc(r.card_code)}<br>Số dư mới: <b data-testid="receipt-balance">${money(r.balance_after)}</b><br><small>${esc(r.code)} · ${dt(r.created_at)}</small></div></div>
+  return `<div class="receipt" role="status" data-testid="receipt"><span class="tick">${icon('check')}</span><div><b>${r.kind === 'DEBIT' ? 'Thanh toán thành công!' : 'Nạp tiền thành công!'}</b><br>${r.kind === 'DEBIT' ? 'Đã trừ' : 'Đã nạp'} <b>${money(r.amount)}</b> · ${esc(r.card_code)}${r.bonus ? `<br>Tặng thêm <b>${money(r.bonus.amount)}</b> (khuyến mãi)` : ''}<br>Số dư mới: <b data-testid="receipt-balance">${money(r.bonus ? r.bonus.balance_after : r.balance_after)}</b><br><small>${esc(r.code)} · ${dt(r.created_at)}</small></div></div>
     <button class="btn full section" data-action="nextTx">Giao dịch tiếp theo</button>`;
 }
 
@@ -100,7 +102,7 @@ export function posView() {
   if (S.path === '/pos/history') {
     const h = p.history;
     return `<div class="panel"><div class="headrow"><div><h2>Nhật ký giao dịch</h2><p class="sub">${h ? (h.scope === 'mine' ? 'Giao dịch do bạn thực hiện' : 'Toàn bộ cửa hàng') + ' · ' + h.total + ' giao dịch' : ''}</p></div>
-      <select style="width:auto" aria-label="Lọc giao dịch" data-change="posHistKind"><option value="">Tất cả</option>${['TOPUP', 'DEBIT', 'REFUND'].map((k) => `<option value="${k}" ${p.histKind === k ? 'selected' : ''}>${kindLabel(k, true)}</option>`).join('')}</select></div>
+      <select style="width:auto" aria-label="Lọc giao dịch" data-change="posHistKind"><option value="">Tất cả</option>${KINDS.map((k) => `<option value="${k}" ${p.histKind === k ? 'selected' : ''}>${kindLabel(k, true)}</option>`).join('')}</select></div>
       ${!h ? '<div class="mainload"><div class="spinner"></div></div>' : h.items.length ? `<div class="tablewrap"><table class="stack"><thead><tr><th>Mã GD / Thời gian</th><th>Thẻ</th><th>Loại</th><th>Số tiền</th><th class="hide-m">Trước → Sau</th><th class="hide-m">Thực hiện</th></tr></thead><tbody>
       ${h.items.map((t) => `<tr class="clickable" data-action="posTxDetail" data-id="${esc(t.id)}" tabindex="0"><td><b>${esc(t.code)}</b><br><small>${dt(t.created_at)}</small></td><td>${esc(t.card_code)}</td><td>${kindLabel(t.kind, true)}</td><td class="number">${money(t.amount)}</td><td class="hide-m">${money(t.balance_before)} → ${money(t.balance_after)}</td><td class="hide-m">${esc(t.actor_name)}</td></tr>`).join('')}</tbody></table></div>${pager(h.page, h.total, 30, 'posHistPage')}` : '<div class="empty">Chưa có giao dịch.</div>'}
       <div class="notice">Nhân viên không sửa/xóa/hoàn giao dịch. Cần hoàn tiền: báo chủ cửa hàng kèm mã GD.</div></div>`;
@@ -202,6 +204,7 @@ function confirmBody(err) {
     <div class="lineitem"><span>Mã thẻ</span><b class="cardcode">${esc(c.card.code)}</b></div>
     <div class="lineitem"><span>Số dư trước</span><b>${money(preview.balance_before)}</b></div>
     <div class="lineitem"><span>${body.kind === 'DEBIT' ? 'Số tiền trừ' : 'Số tiền nạp'}</span><b style="font-size:20px">${money(body.amount)}</b></div>
+    ${preview.bonus ? `<div class="lineitem"><span>Tặng khi nạp (khuyến mãi)</span><b class="plus">+${money(preview.bonus)}</b></div>` : ''}
     <div class="lineitem"><span>Số dư sau</span><b>${money(preview.balance_after)}</b></div>
     ${body.kind === 'TOPUP' ? `<div class="lineitem"><span>Phương thức</span><b>${esc(methodLabel(body.payment_method))}</b></div>` : ''}
     <div class="notice ${body.kind === 'TOPUP' ? 'warnbox' : ''}">${body.kind === 'TOPUP' ? 'Chỉ xác nhận sau khi đã nhận <b>đủ</b> tiền. Không xác nhận dựa vào ảnh chụp chuyển khoản.' : 'Mời khách xem lại số tiền trên màn hình trước khi xác nhận.'}</div>
@@ -251,7 +254,7 @@ function onCommitted(receipt) {
   pending = null;
   closeModal();
   Object.assign(p, { receipt, amount: '', note: '', ref: '', topupRequestId: null });
-  if (p.checkout) p.checkout = { ...p.checkout, balance: receipt.balance_after, consumed: true };
+  if (p.checkout) p.checkout = { ...p.checkout, balance: receipt.bonus ? receipt.bonus.balance_after : receipt.balance_after, consumed: true };
   render();
   toast(receipt.kind === 'DEBIT' ? 'Thanh toán thành công' : 'Nạp tiền thành công');
 }

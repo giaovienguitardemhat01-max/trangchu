@@ -5,9 +5,18 @@ export interface StoreSettings {
   topup_max: number | null;
   debit_max: number | null;
   support_phone: string | null;
+  bonus_percent: number;         // % tặng thêm khi nạp (0 = tắt)
+  bonus_min_topup: number | null; // mức nạp tối thiểu để được tặng (null = mọi mức)
 }
 
-export const DEFAULT_SETTINGS: StoreSettings = { topup_min: null, topup_max: null, debit_max: null, support_phone: null };
+export const DEFAULT_SETTINGS: StoreSettings = { topup_min: null, topup_max: null, debit_max: null, support_phone: null, bonus_percent: 20, bonus_min_topup: null }; // 20% = chương trình khuyến mãi hiện tại
+
+/** Tiền tặng (làm tròn xuống tới đồng). */
+export function bonusFor(s: StoreSettings, amount: number): number {
+  if (!s.bonus_percent || s.bonus_percent <= 0) return 0;
+  if (s.bonus_min_topup && amount < s.bonus_min_topup) return 0;
+  return Math.floor((amount * s.bonus_percent) / 100);
+}
 
 /** MVP một cửa hàng: lấy cửa hàng đầu tiên, tạo nếu chưa có. */
 export async function ensureStore(db: pg.Pool, name: string): Promise<string> {

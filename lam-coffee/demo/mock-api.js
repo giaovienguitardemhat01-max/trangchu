@@ -3,7 +3,7 @@
 // theo server thật (src/server/services/*) để duyệt giao diện và quy trình.
 import QRCode from 'qrcode';
 
-const KEY = 'lam-demo-v2';
+const KEY = 'lam-demo-v3';
 const TZ = 'Asia/Ho_Chi_Minh';
 const QR_TTL = 120;
 const MSG = {
@@ -65,7 +65,7 @@ function addUser(name, phone, role, perms) {
 }
 function seed() {
   D = { resets: [], users: [], wallets: [], cards: [], members: [], invites: [], qrs: [], checkouts: [], topups: [], txs: [], audit: [], otps: {}, session: null, txSeq: 1000,
-    store: { name: 'LAM COFFEE', settings: { topup_min: null, topup_max: null, debit_max: null, support_phone: null } } };
+    store: { name: 'LAM COFFEE', settings: { topup_min: null, topup_max: null, debit_max: null, support_phone: null, bonus_percent: 20, bonus_min_topup: null } } };
   const owner = addUser('Chủ LAM', '+84901000001', 'owner');
   const staff = addUser('Quản lý quầy', '+84901000002', 'staff', ['pos.debit', 'pos.topup', 'pos.lookup', 'pos.member_create']);
   const ma = addUser('Minh Anh', '+84901230128');
@@ -73,11 +73,13 @@ function seed() {
   const gh = addUser('Gia Hân', '+84981230131');
   const ago = (d, h) => new Date(Date.now() - d * 86400_000 - h * 3600_000).toISOString();
   const w = (u) => D.wallets.find((x) => x.userId === u.id);
-  postTx({ wallet: w(ma), actor: staff.id, kind: 'TOPUP', amount: 500000, method: 'cash', note: 'Nạp tại quầy', at: ago(4, 2) });
+  const t1 = postTx({ wallet: w(ma), actor: staff.id, kind: 'TOPUP', amount: 500000, method: 'cash', note: 'Nạp tại quầy', at: ago(4, 2) });
+  postTx({ wallet: w(ma), actor: staff.id, kind: 'BONUS', amount: 100000, original: t1.id, note: 'Tặng 20% khi nạp', at: ago(4, 2) });
   postTx({ wallet: w(ma), actor: staff.id, kind: 'DEBIT', amount: 105000, note: 'Hóa đơn tại quầy', at: ago(3, 5) });
   postTx({ wallet: w(hn), actor: staff.id, kind: 'TOPUP', amount: 200000, method: 'bank_transfer_verified', note: 'Nạp tại quầy', at: ago(2, 3) });
   postTx({ wallet: w(hn), actor: owner.id, kind: 'DEBIT', amount: 75000, note: 'Hóa đơn tại quầy', at: ago(1, 4) });
   postTx({ wallet: w(ma), actor: staff.id, kind: 'DEBIT', amount: 45000, note: 'Hóa đơn cà phê', at: ago(0, 1) });
+  postTx({ wallet: w(ma), actor: staff.id, kind: 'DEBIT', amount: 100000, note: 'Hóa đơn tại quầy', at: ago(0, 2) });
   const ghCard = D.cards.find((c) => c.walletId === w(gh).id);
   ghCard.status = 'locked'; ghCard.reason = 'Thẻ demo đang khóa';
   save();
@@ -105,9 +107,10 @@ function receipt(t) {
   const w = D.wallets.find((x) => x.id === t.wallet_id);
   const orig = t.original_tx_id ? D.txs.find((x) => x.id === t.original_tx_id) : null;
   const ref = D.txs.find((x) => x.original_tx_id === t.id && x.kind === 'REFUND');
+  const bon = D.txs.find((x) => x.original_tx_id === t.id && x.kind === 'BONUS');
   return { id: t.id, code: t.code, kind: t.kind, amount: t.amount, balance_before: t.balance_before, balance_after: t.balance_after, status: 'posted',
     payment_method: t.payment_method, external_reference: t.external_reference, note: t.note, reason: t.reason, created_at: t.created_at, card_code: t.card_code,
-    actor_name: userById(t.actor)?.name, customer_name: userById(w.userId)?.name, original_code: orig?.code || null, refund_code: ref?.code || null };
+    actor_name: userById(t.actor)?.name, customer_name: userById(w.userId)?.name, original_code: orig?.code || null, refund_code: ref?.code || null, bonus: bon ? { code: bon.code, amount: bon.amount, balance_after: bon.balance_after } : null };
 }
 
 // ---------------- Phiên ----------------
@@ -160,12 +163,13 @@ function range(q) {
 }
 const inRange = (iso, r) => { const d = localDay(iso); return d >= r.from && d <= r.to; };
 const sum = (arr, k) => arr.filter((t) => t.kind === k).reduce((a, t) => a + t.amount, 0);
+const bonusFor = (amount) => { const s = D.store.settings; if (!s.bonus_percent || (s.bonus_min_topup && amount < s.bonus_min_topup)) return 0; return Math.floor((amount * s.bonus_percent) / 100); };
 
 // ---------------- Định tuyến ----------------
 const R = [];
 const on = (m, re, fn) => R.push([m, re, fn]);
 
-on('GET', /^\/api\/auth\/config$/, () => ({ google: false, google_mode: null, otp_provider: 'disabled', env: 'demo', dev: true, demo: true, password_login: true, otp_login: false, store_name: D.store.name, support_phone: D.store.settings.support_phone }));
+on('GET', /^\/api\/auth\/config$/, () => ({ google: false, google_mode: null, otp_provider: 'disabled', env: 'demo', dev: true, demo: true, password_login: true, otp_login: false, store_name: D.store.name, support_phone: D.store.settings.support_phone, bonus_percent: D.store.settings.bonus_percent, bonus_min_topup: D.store.settings.bonus_min_topup }));
 // Mật khẩu demo lưu dạng thường trong trình duyệt (chỉ demo). Server thật dùng scrypt.
 const isDefaultPw = (pw, phone) => { const s = String(pw).replace(/[\s.\-()]/g, ''); return s === '0' + phone.slice(3) || s === phone || s === phone.slice(1); };
 on('POST', /^\/api\/auth\/password\/login$/, (b) => {
@@ -264,7 +268,7 @@ on('GET', /^\/api\/me$/, () => {
   const a = actor(); const u = userById(a.userId); const r = rolesOf(a.userId);
   return { user: { id: u.id, display_name: u.name, needs_onboarding: !u.onboarded, needs_password_change: D.session.method === 'password_default' },
     identities: { phone: u.phone ? { masked: maskPhone(u.phone), verified: u.verified !== false } : null, google: null },
-    roles: r.roles, active_role: a.role, permissions: a.perms, store: { name: D.store.name, support_phone: D.store.settings.support_phone }, csrf_token: D.session.csrf };
+    roles: r.roles, active_role: a.role, permissions: a.perms, store: { name: D.store.name, support_phone: D.store.settings.support_phone, bonus_percent: D.store.settings.bonus_percent, bonus_min_topup: D.store.settings.bonus_min_topup }, csrf_token: D.session.csrf };
 });
 on('POST', /^\/api\/me\/onboarding$/, (b) => {
   const a = actor(); const n = String(b.display_name || '').trim();
@@ -380,7 +384,8 @@ function checkCommit(a, b) {
 }
 on('POST', /^\/api\/pos\/transactions\/preview$/, (b) => {
   const { w, amount, after } = checkCommit(actor(), b);
-  return { kind: b.kind, amount, balance_before: w.balance, balance_after: after };
+  const bonus = b.kind === 'TOPUP' ? bonusFor(amount) : 0;
+  return { kind: b.kind, amount, bonus, balance_before: w.balance, balance_after: after + bonus };
 });
 on('POST', /^\/api\/pos\/transactions$/, (b, _q, _m, h) => {
   const a = actor(); const key = h['idempotency-key'];
@@ -397,6 +402,7 @@ on('POST', /^\/api\/pos\/transactions$/, (b, _q, _m, h) => {
     if (req.amount !== amount) fail('VALIDATION', 'Số tiền không khớp yêu cầu nạp của khách.');
   }
   const t = postTx({ wallet: w, actor: a.userId, kind: b.kind, amount, method: b.payment_method || null, note: b.note || null, ref: b.external_reference || null, key, hash, topup: req?.id, checkout: co.id });
+  if (b.kind === 'TOPUP' && bonusFor(amount) > 0) postTx({ wallet: w, actor: a.userId, kind: 'BONUS', amount: bonusFor(amount), original: t.id, note: `Tặng ${D.store.settings.bonus_percent}% khi nạp`, key: key + ':bonus', hash });
   co.consumed = true;
   if (req) { req.status = 'confirmed'; req.confirmed_tx_id = t.id; }
   return { receipt: receipt(t), replayed: false, _status: 201 };
@@ -421,10 +427,10 @@ on('GET', /^\/api\/admin\/dashboard$/, (_b, q) => {
   let start = new Date(r.from + 'T12:00:00+07:00'); if (end - start > 30 * 86400_000) start = new Date(end - 30 * 86400_000);
   for (let d = start; d <= end; d = new Date(d.getTime() + 86400_000)) {
     const day = localDay(d); const dt = D.txs.filter((t) => localDay(t.created_at) === day);
-    days.push({ day, topup: sum(dt, 'TOPUP'), debit: sum(dt, 'DEBIT'), refund: sum(dt, 'REFUND') });
+    days.push({ day, topup: sum(dt, 'TOPUP'), debit: sum(dt, 'DEBIT'), refund: sum(dt, 'REFUND'), bonus: sum(dt, 'BONUS') });
   }
   const debit = sum(tx, 'DEBIT'), refund = sum(tx, 'REFUND');
-  return { range: r, kpi: { topup: sum(tx, 'TOPUP'), debit, refund, net_usage: debit - refund, tx_count: tx.length, total_balance: D.wallets.reduce((s, w) => s + w.balance, 0),
+  return { range: r, kpi: { topup: sum(tx, 'TOPUP'), bonus: sum(tx, 'BONUS'), debit, refund, net_usage: debit - refund, tx_count: tx.length, total_balance: D.wallets.reduce((s, w) => s + w.balance, 0),
     members: D.wallets.length, new_members: D.wallets.filter((w) => inRange(w.created, r)).length },
     series: days, latest: [...D.txs].sort((x, y) => y.created_at.localeCompare(x.created_at)).slice(0, 6).map(receipt) };
 });
@@ -508,16 +514,16 @@ on('GET', /^\/api\/admin\/reports\/reconciliation$/, (_b, q) => {
   const before = D.txs.filter((t) => localDay(t.created_at) < r.from); const inP = D.txs.filter((t) => inRange(t.created_at, r));
   const delta = (arr) => arr.reduce((s, t) => s + (t.kind === 'DEBIT' ? -t.amount : t.amount), 0);
   const opening = delta(before); const closing = opening + delta(inP);
-  const topup = sum(inP, 'TOPUP'), debit = sum(inP, 'DEBIT'), refund = sum(inP, 'REFUND');
-  const expected = opening + topup - debit + refund;
+  const topup = sum(inP, 'TOPUP'), debit = sum(inP, 'DEBIT'), refund = sum(inP, 'REFUND'), bonus = sum(inP, 'BONUS');
+  const expected = opening + topup + bonus - debit + refund;
   const wallets = D.wallets.reduce((s, w) => s + w.balance, 0); const ledger = delta(D.txs);
   const byActor = {};
   for (const t of inP) {
-    const k = t.actor; const x = (byActor[k] ||= { actor_name: userById(k)?.name, topup_cash: 0, topup_bank: 0, debit: 0, refund: 0, tx_count: 0 });
-    x.tx_count++; if (t.kind === 'TOPUP') x[t.payment_method === 'cash' ? 'topup_cash' : 'topup_bank'] += t.amount; else x[t.kind === 'DEBIT' ? 'debit' : 'refund'] += t.amount;
+    const k = t.actor; const x = (byActor[k] ||= { actor_name: userById(k)?.name, topup_cash: 0, topup_bank: 0, bonus: 0, debit: 0, refund: 0, tx_count: 0 });
+    x.tx_count++; if (t.kind === 'TOPUP') x[t.payment_method === 'cash' ? 'topup_cash' : 'topup_bank'] += t.amount; else x[t.kind === 'DEBIT' ? 'debit' : t.kind === 'BONUS' ? 'bonus' : 'refund'] += t.amount;
   }
   return { range: r, opening, topup, topup_cash: inP.filter((t) => t.kind === 'TOPUP' && t.payment_method === 'cash').reduce((s, t) => s + t.amount, 0),
-    topup_bank: inP.filter((t) => t.kind === 'TOPUP' && t.payment_method !== 'cash').reduce((s, t) => s + t.amount, 0), debit, refund,
+    topup_bank: inP.filter((t) => t.kind === 'TOPUP' && t.payment_method !== 'cash').reduce((s, t) => s + t.amount, 0), bonus, debit, refund,
     expected_closing: expected, closing_ledger: closing, period_discrepancy: closing - expected, wallets_total_now: wallets, ledger_total_now: ledger,
     wallet_ledger_discrepancy: wallets - ledger, closing_vs_wallets_discrepancy: r.to >= localDay(Date.now()) ? wallets - expected : null,
     locked_balance: D.wallets.filter((w) => cardOfWallet(w.id)?.status === 'locked').reduce((s, w) => s + w.balance, 0), mismatched_wallets: 0,
@@ -561,7 +567,8 @@ on('PATCH', /^\/api\/admin\/settings$/, (b) => {
   const a = actor(); needOwner(a);
   const lim = (v) => { if (v == null || v === '') return null; const n = Number(v); if (!Number.isSafeInteger(n) || n <= 0) fail('VALIDATION', 'Hạn mức phải là số nguyên dương VNĐ.'); return n; };
   const s = D.store.settings;
-  Object.assign(s, { topup_min: lim(b.topup_min), topup_max: lim(b.topup_max), debit_max: lim(b.debit_max), support_phone: String(b.support_phone || '').trim() || null });
+  const pct = (v) => { if (v == null || v === '') return 0; const n = Number(v); if (!Number.isInteger(n) || n < 0 || n > 100) fail('VALIDATION', '% tặng khi nạp phải là số nguyên từ 0 đến 100.'); return n; };
+  Object.assign(s, { topup_min: lim(b.topup_min), topup_max: lim(b.topup_max), debit_max: lim(b.debit_max), bonus_percent: pct(b.bonus_percent), bonus_min_topup: lim(b.bonus_min_topup), support_phone: String(b.support_phone || '').trim() || null });
   if (b.name && String(b.name).trim()) D.store.name = String(b.name).trim().slice(0, 60);
   audit('settings.updated', a.userId);
   return { name: D.store.name, timezone: TZ, settings: s, policies: { online_topup: 'phase2', promotions: 'pending_approval', expiry: 'pending_approval', cash_refund: 'pending_approval' } };

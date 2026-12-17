@@ -29,9 +29,10 @@ async function user(c: pg.PoolClient, storeId: string, phone: string, name: stri
   return { userId: u.rows[0].id as string, existed: false, ...(await ensureWallet(c, u.rows[0].id, storeId)) };
 }
 
-export async function seed(db: pg.Pool, storeName = 'LAM COFFEE') {
+export async function seed(db: pg.Pool, storeName = 'LAM COFFEE', opts: { bonusPercent?: number } = {}) {
   if (process.env.NODE_ENV === 'production') throw new Error('Không chạy seed demo ở production.');
   const storeId = await ensureStore(db, storeName);
+  if (opts.bonusPercent) await db.query(`UPDATE stores SET settings = settings || jsonb_build_object('bonus_percent', $2::int) WHERE id=$1`, [storeId, opts.bonusPercent]);
   return withTx(db, async (c) => {
     const owner = await user(c, storeId, SEED.owner.phone, SEED.owner.name);
     await c.query(`INSERT INTO store_memberships(store_id, user_id, role, permissions) VALUES ($1,$2,'owner','{}') ON CONFLICT DO NOTHING`, [storeId, owner.userId]);
@@ -58,7 +59,8 @@ export async function seed(db: pg.Pool, storeName = 'LAM COFFEE') {
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
   const db = new pg.Pool({ connectionString: process.env.DATABASE_URL });
-  seed(db, process.env.STORE_NAME).then((r) => {
+  // Dữ liệu dev: bật ưu đãi tặng 20% khi nạp (chủ quán chỉnh lại trong Cài đặt).
+  seed(db, process.env.STORE_NAME, { bonusPercent: 20 }).then((r) => {
     console.log('Seed xong (DEMO, không phải dữ liệu thật):');
     console.table(r.cards);
     console.log('Đăng nhập bằng OTP dev — SĐT:', Object.values(SEED).map((s) => `${s.name}: 0${s.phone.slice(3)}`).join(' | '));

@@ -13,6 +13,7 @@ await c.end();
 await migrate(url, () => undefined);
 const db = new pg.Pool({ connectionString: url });
 const s = await seed(db);
+await db.query(`UPDATE stores SET settings = settings || '{"bonus_percent": 0}'::jsonb`); // kịch bản E2E dùng số tròn
 await db.end();
 console.log(JSON.stringify(s.cards));
 const cfg = loadConfig({ env: 'test', databaseUrl: url, port: 3100, publicUrl: 'http://localhost:3100', otpProvider: 'dev_console', google: { clientId: '', clientSecret: '', mode: 'dev_mock' } });

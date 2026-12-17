@@ -1,6 +1,6 @@
 import { S, render, actions, forms, changes, openModal, updateModal, closeModal, busy, field, hooks } from '../core.js';
 import { get, post, patch, newKey } from '../api.js';
-import { esc, icon, money, num, toast, dt, dshort, kindLabel, methodLabel, statusChip, txlist, metric, pager, today } from '../ui.js';
+import { esc, icon, money, num, toast, dt, dshort, kindLabel, methodLabel, statusChip, txlist, metric, pager, today, KINDS } from '../ui.js';
 import { PERM_LABEL } from './pos.js';
 
 const O = () => (S.data.o ||= { range: 'today', from: '', to: '', dash: null, members: null, mq: '', mstatus: '', mpage: 1, tx: null, tkind: '', tcard: '', tpage: 1, trange: 'month', rec: null, rrange: 'today', staff: null, settings: null, audit: null });
@@ -33,7 +33,7 @@ function rangePicker(cur, changeName) {
 }
 
 function kpis(k) {
-  return `<div class="grid four">${metric('Tiền khách nạp', money(k.topup), 'Nạp đã xác nhận trong kỳ (không phải doanh thu)', 'coins', 't1')}${metric('Tiền sử dụng ròng', money(k.net_usage), `Trừ ${money(k.debit)} − hoàn ${money(k.refund)}`, 'card', 't2')}${metric('Số dư còn lại', money(k.total_balance), 'Nghĩa vụ trên toàn bộ thẻ (gồm thẻ khóa)', 'wallet', 't3')}${metric('Thành viên', num(k.members), `+${num(k.new_members)} mới trong kỳ`, 'users', 't4')}</div>`;
+  return `<div class="grid four">${metric('Tiền khách nạp', money(k.topup), k.bonus ? `Tặng thêm ${money(k.bonus)} (khuyến mãi). Không phải doanh thu` : 'Nạp đã xác nhận trong kỳ (không phải doanh thu)', 'coins', 't1')}${metric('Tiền sử dụng ròng', money(k.net_usage), `Trừ ${money(k.debit)} − hoàn ${money(k.refund)}`, 'card', 't2')}${metric('Số dư còn lại', money(k.total_balance), 'Nghĩa vụ trên toàn bộ thẻ (gồm thẻ khóa)', 'wallet', 't3')}${metric('Thành viên', num(k.members), `+${num(k.new_members)} mới trong kỳ`, 'users', 't4')}</div>`;
 }
 
 function chart(series) {
@@ -74,7 +74,7 @@ export function ownerView() {
   if (p === '/admin/transactions') {
     const t = o.tx;
     return `<div class="panel"><div class="headrow"><div><h2>Nhật ký giao dịch</h2><p class="sub">${t ? num(t.total) + ' giao dịch' : ''}</p></div><a class="btn alt" href="/api/admin/reports/transactions.csv?${rangeQs(o.trange, o.from, o.to)}&kind=${o.tkind}&card=${encodeURIComponent(o.tcard)}" download>Xuất CSV</a></div>
-      <div class="filters">${rangePicker(o.trange, 'txRange')}<div class="field"><label for="tkind">Loại</label><select id="tkind" data-change="txKind"><option value="">Tất cả</option>${['TOPUP', 'DEBIT', 'REFUND'].map((k) => `<option value="${k}" ${o.tkind === k ? 'selected' : ''}>${kindLabel(k, true)}</option>`).join('')}</select></div>
+      <div class="filters">${rangePicker(o.trange, 'txRange')}<div class="field"><label for="tkind">Loại</label><select id="tkind" data-change="txKind"><option value="">Tất cả</option>${KINDS.map((k) => `<option value="${k}" ${o.tkind === k ? 'selected' : ''}>${kindLabel(k, true)}</option>`).join('')}</select></div>
       <form data-form="txCard" class="field txcard" style="display:flex;flex-direction:row;gap:6px;align-items:flex-end"><div style="flex:1"><label for="tcard" style="font-size:12px;font-weight:700">Mã thẻ</label><input id="tcard" name="card" value="${esc(o.tcard)}" placeholder="LC…"></div><button class="btn ghost" type="submit" aria-label="Lọc theo mã thẻ">${icon('search', 18)}</button></form></div>
       ${!t ? loading : t.items.length ? `<div class="tablewrap section"><table class="stack"><thead><tr><th>Mã GD / Thời gian</th><th>Thẻ</th><th>Loại</th><th>Số tiền</th><th class="hide-m">Trước → Sau</th><th class="hide-m">Thực hiện</th></tr></thead><tbody>
       ${t.items.map((x) => `<tr class="clickable" data-action="adminTxDetail" data-id="${esc(x.id)}" tabindex="0"><td><b>${esc(x.code)}</b><br><small>${dt(x.created_at)}</small></td><td>${esc(x.card_code)}<br><small>${esc(x.customer_name)}</small></td><td>${kindLabel(x.kind, true)}${x.refunded ? '<br><span class="chip warn">Đã hoàn</span>' : ''}</td><td class="number ${x.kind === 'DEBIT' ? 'minus' : 'plus'}">${x.kind === 'DEBIT' ? '−' : '+'}${money(x.amount)}</td><td class="hide-m">${money(x.balance_before)} → ${money(x.balance_after)}</td><td class="hide-m">${esc(x.actor_name)}</td></tr>`).join('')}</tbody></table></div>${pager(t.page, t.total, 30, 'adminTxPage')}` : '<div class="empty">Không có giao dịch phù hợp.</div>'}</div>`;
@@ -90,6 +90,7 @@ export function ownerView() {
         <div class="lineitem"><span>Số dư đầu kỳ</span><b>${money(r.opening)}</b></div>
         <div class="lineitem"><span>+ Tiền nạp</span><b>${money(r.topup)}</b></div>
         <div class="lineitem"><span>− Tiền trừ</span><b>${money(r.debit)}</b></div>
+        <div class="lineitem"><span>+ Tiền tặng khi nạp (khuyến mãi)</span><b>${money(r.bonus || 0)}</b></div>
         <div class="lineitem"><span>+ Tiền hoàn</span><b>${money(r.refund)}</b></div>
         <div class="lineitem"><span>= Số dư cuối kỳ dự kiến</span><b>${money(r.expected_closing)}</b></div>
         <div class="lineitem"><span>Số dư cuối kỳ theo sổ cái</span><b>${money(r.closing_ledger)}</b></div>
@@ -98,8 +99,8 @@ export function ownerView() {
         <div class="lineitem"><span>Tổng ví = tổng sổ cái (toàn thời gian)</span>${zero(r.wallet_ledger_discrepancy)}</div>
         <div class="lineitem"><span>Số dư trên thẻ đang khóa</span><b>${money(r.locked_balance)}</b></div>
         ${r.mismatched_wallets ? `<div class="notice error">${r.mismatched_wallets} ví lệch sổ cái — cần kiểm tra ngay.</div>` : ''}
-        <div class="notice">Tiền nạp là dòng tiền nhận trước, không cộng trùng với giá trị hàng hóa đã bán.</div></div>
-      <div class="panel"><h2>Theo người thực hiện</h2>${r.by_staff.length ? `<div class="tablewrap"><table class="stack"><thead><tr><th>Người thực hiện</th><th>Nạp TM</th><th>Nạp CK</th><th>Trừ</th><th>Hoàn</th></tr></thead><tbody>${r.by_staff.map((s) => `<tr><td>${esc(s.actor_name)}<br><small>${s.tx_count} GD</small></td><td>${money(s.topup_cash)}</td><td>${money(s.topup_bank)}</td><td>${money(s.debit)}</td><td>${money(s.refund)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Không có giao dịch trong kỳ.</div>'}
+        <div class="notice">Tiền nạp là dòng tiền nhận trước, không cộng trùng với giá trị hàng hóa đã bán. Tiền tặng là khuyến mãi: không có tiền mặt tương ứng — đối chiếu két chỉ dùng cột Nạp TM / Nạp CK.</div></div>
+      <div class="panel"><h2>Theo người thực hiện</h2>${r.by_staff.length ? `<div class="tablewrap"><table class="stack"><thead><tr><th>Người thực hiện</th><th>Nạp TM</th><th>Nạp CK</th><th>Tặng</th><th>Trừ</th><th>Hoàn</th></tr></thead><tbody>${r.by_staff.map((s) => `<tr><td>${esc(s.actor_name)}<br><small>${s.tx_count} GD</small></td><td>${money(s.topup_cash)}</td><td>${money(s.topup_bank)}</td><td>${money(s.bonus || 0)}</td><td>${money(s.debit)}</td><td>${money(s.refund)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Không có giao dịch trong kỳ.</div>'}
         <h3 class="section">Yêu cầu nạp đang chờ (chưa ghi sổ)</h3>${r.pending_topups.length ? r.pending_topups.map((x) => `<div class="lineitem"><div><b>${esc(x.display_name)}</b><br><small>${esc(x.card_code)} · ${dt(x.created_at)}</small></div><b>${money(x.amount)}</b></div>`).join('') : '<div class="empty">Không có.</div>'}</div></div>`;
   }
 
@@ -123,12 +124,13 @@ export function ownerView() {
       <div class="field"><label for="sname">Tên cửa hàng</label><input id="sname" name="name" value="${esc(se.name)}" maxlength="60"></div>
       <div class="field"><label for="sphone">Hotline hỗ trợ</label><input id="sphone" name="support_phone" value="${esc(s.support_phone || '')}" maxlength="20" placeholder="Chưa thiết lập"></div>
       <div class="grid"><div class="field"><label for="tmin">Nạp tối thiểu (đ)</label><input id="tmin" name="topup_min" inputmode="numeric" value="${s.topup_min ?? ''}" placeholder="Chưa chốt"></div><div class="field"><label for="tmax">Nạp tối đa / lần (đ)</label><input id="tmax" name="topup_max" inputmode="numeric" value="${s.topup_max ?? ''}" placeholder="Chưa chốt"></div></div>
+      <div class="grid"><div class="field"><label for="bpct">Tặng khi nạp (%)</label><input id="bpct" name="bonus_percent" inputmode="numeric" value="${s.bonus_percent ?? 0}" placeholder="0 = tắt"></div><div class="field"><label for="bmin">Áp dụng từ mức nạp (đ)</label><input id="bmin" name="bonus_min_topup" inputmode="numeric" value="${s.bonus_min_topup ?? ''}" placeholder="Mọi mức"></div></div>
       <div class="field"><label for="dmax">Trừ tối đa / giao dịch (đ)</label><input id="dmax" name="debit_max" inputmode="numeric" value="${s.debit_max ?? ''}" placeholder="Không giới hạn"></div>
       <button class="btn full" type="submit">Lưu cài đặt</button></form>
       <h3 class="section">Chính sách thẻ</h3><div class="lineitem"><span>Đơn vị tiền</span><b>VND</b></div><div class="lineitem"><span>Nạp tại quầy</span><span class="chip">Bật</span></div>
-      <div class="lineitem"><span>Nạp online (cổng thanh toán)</span>${pol(se.policies.online_topup)}</div><div class="lineitem"><span>Ưu đãi / tặng tiền</span>${pol(se.policies.promotions)}</div>
+      <div class="lineitem"><span>Nạp online (cổng thanh toán)</span>${pol(se.policies.online_topup)}</div><div class="lineitem"><span>Ưu đãi tặng khi nạp</span>${s.bonus_percent ? `<span class="chip">Đang bật ${s.bonus_percent}%</span>` : '<span class="chip warn">Tắt</span>'}</div>
       <div class="lineitem"><span>Thời hạn số dư</span>${pol(se.policies.expiry)}</div><div class="lineitem"><span>Hoàn tiền mặt</span>${pol(se.policies.cash_refund)}</div>
-      <div class="notice">Chưa có quy định chính thức từ LAM COFFEE. Hệ thống không tự động hết hạn, tặng tiền hay hoàn tiền mặt.</div></div></div>
+      <div class="notice">Tiền tặng cộng vào thẻ cùng lúc với lần nạp, ghi thành giao dịch riêng và tách riêng trong báo cáo. Hệ thống không tự hết hạn số dư hay hoàn tiền mặt (chưa có chính sách).</div></div></div>
     <div class="panel section"><h2>Nhật ký hệ thống</h2><div class="tablewrap"><table class="stack"><thead><tr><th>Thời gian</th><th>Người thực hiện</th><th>Hành động</th><th class="hide-m">Đối tượng</th></tr></thead><tbody>
       ${(au?.items || []).map((a) => `<tr><td>${dt(a.created_at)}</td><td>${esc(a.actor_name || 'Hệ thống')}</td><td>${esc(AUDIT_LABEL[a.action] || a.action)}${a.metadata?.reason ? `<br><small>${esc(a.metadata.reason)}</small>` : ''}${a.metadata?.code ? `<br><small>${esc(a.metadata.code)} · ${money(a.metadata.amount)}</small>` : ''}</td><td class="hide-m"><small>${esc(a.target_type || '')}</small></td></tr>`).join('')}</tbody></table></div></div>`;
 }
@@ -279,7 +281,7 @@ actions.revokeStaff = async (el) => {
 forms.settings = async (f) => {
   const v = (n) => field(f, n).replace(/[.\s,đ]/g, '');
   await busy(f.querySelector('button'), async () => {
-    try { await patch('/api/admin/settings', { name: field(f, 'name'), support_phone: field(f, 'support_phone'), topup_min: v('topup_min') || null, topup_max: v('topup_max') || null, debit_max: v('debit_max') || null }); toast('Đã lưu cài đặt.'); await hooks.loadMe(); await hooks.refresh(); }
+    try { await patch('/api/admin/settings', { name: field(f, 'name'), support_phone: field(f, 'support_phone'), topup_min: v('topup_min') || null, topup_max: v('topup_max') || null, debit_max: v('debit_max') || null, bonus_percent: v('bonus_percent') || 0, bonus_min_topup: v('bonus_min_topup') || null }); toast('Đã lưu cài đặt.'); await hooks.loadMe(); await hooks.refresh(); }
     catch (e) { toast(e.message, 'error'); }
   });
 };

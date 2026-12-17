@@ -17,6 +17,7 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: Ctx) {
     const store = await getStore(ctx.db, ctx.storeId);
     return {
     store_name: store.name, support_phone: store.settings.support_phone,
+    bonus_percent: store.settings.bonus_percent, bonus_min_topup: store.settings.bonus_min_topup,
     google: !!googleEnabled(ctx), google_mode: googleEnabled(ctx) || null,
     otp_provider: ctx.otp.name, env: ctx.cfg.env, dev: ctx.cfg.env !== 'production',
     password_login: true, otp_login: ctx.cfg.otpLogin,

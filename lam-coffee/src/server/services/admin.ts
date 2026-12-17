@@ -47,6 +47,7 @@ export async function dashboard(ctx: Ctx, actor: Actor, q: { range?: string; fro
        COALESCE(sum(t.amount) FILTER (WHERE t.kind='TOPUP'),0)::bigint AS topup,
        COALESCE(sum(t.amount) FILTER (WHERE t.kind='DEBIT'),0)::bigint AS debit,
        COALESCE(sum(t.amount) FILTER (WHERE t.kind='REFUND'),0)::bigint AS refund,
+       COALESCE(sum(t.amount) FILTER (WHERE t.kind='BONUS'),0)::bigint AS bonus,
        count(*)::int AS tx_count
      FROM stores s LEFT JOIN transactions t ON t.store_id=s.id AND t.created_at >= ${RANGE_SQL} AND t.created_at < ${RANGE_END_SQL}
      WHERE s.id=$1`,
@@ -62,7 +63,8 @@ export async function dashboard(ctx: Ctx, actor: Actor, q: { range?: string; fro
     `SELECT to_char(d, 'YYYY-MM-DD') AS day,
        COALESCE(sum(t.amount) FILTER (WHERE t.kind='TOPUP'),0)::bigint AS topup,
        COALESCE(sum(t.amount) FILTER (WHERE t.kind='DEBIT'),0)::bigint AS debit,
-       COALESCE(sum(t.amount) FILTER (WHERE t.kind='REFUND'),0)::bigint AS refund
+       COALESCE(sum(t.amount) FILTER (WHERE t.kind='REFUND'),0)::bigint AS refund,
+       COALESCE(sum(t.amount) FILTER (WHERE t.kind='BONUS'),0)::bigint AS bonus
      FROM stores s
      CROSS JOIN generate_series(GREATEST($2::date, $3::date - 30), $3::date, interval '1 day') d
      LEFT JOIN transactions t ON t.store_id=s.id AND (t.created_at AT TIME ZONE s.timezone)::date = d::date
@@ -78,7 +80,7 @@ export async function dashboard(ctx: Ctx, actor: Actor, q: { range?: string; fro
   const s = sums.rows[0], t = totals.rows[0];
   return {
     range: { from, to },
-    kpi: { topup: s.topup, debit: s.debit, refund: s.refund, net_usage: s.debit - s.refund, tx_count: s.tx_count, total_balance: t.balance, members: t.members, new_members: t.new_members },
+    kpi: { topup: s.topup, bonus: s.bonus, debit: s.debit, refund: s.refund, net_usage: s.debit - s.refund, tx_count: s.tx_count, total_balance: t.balance, members: t.members, new_members: t.new_members },
     series: series.rows,
     latest: latest.rows,
   };
@@ -210,7 +212,7 @@ function txWhere(ctx: Ctx, q: TxFilter) {
   const { from, to } = resolveRange({ range: q.range || 'all', from: q.from, to: q.to });
   const params: unknown[] = [ctx.storeId, from, to];
   let where = `t.store_id=$1 AND t.created_at >= ${RANGE_SQL} AND t.created_at < ${RANGE_END_SQL}`;
-  if (q.kind && ['TOPUP', 'DEBIT', 'REFUND'].includes(q.kind)) { params.push(q.kind); where += ` AND t.kind=$${params.length}`; }
+  if (q.kind && ['TOPUP', 'DEBIT', 'REFUND', 'BONUS'].includes(q.kind)) { params.push(q.kind); where += ` AND t.kind=$${params.length}`; }
   if (isUuid(q.actor)) { params.push(q.actor); where += ` AND t.actor_user_id=$${params.length}`; }
   if (q.card && /^[A-Za-z0-9]{2,12}$/.test(q.card)) { params.push(q.card.toUpperCase() + '%'); where += ` AND c.public_code LIKE $${params.length}`; }
   return { where, params, from, to };
@@ -282,6 +284,7 @@ export async function reconciliation(ctx: Ctx, actor: Actor, q: { range?: string
        COALESCE((SELECT sum(amount) FROM transactions t WHERE t.store_id=s.id AND kind='TOPUP' AND payment_method='bank_transfer_verified' AND created_at >= ${RANGE_SQL} AND created_at < ${RANGE_END_SQL}),0)::bigint AS topup_bank,
        COALESCE((SELECT sum(amount) FROM transactions t WHERE t.store_id=s.id AND kind='DEBIT' AND created_at >= ${RANGE_SQL} AND created_at < ${RANGE_END_SQL}),0)::bigint AS debit,
        COALESCE((SELECT sum(amount) FROM transactions t WHERE t.store_id=s.id AND kind='REFUND' AND created_at >= ${RANGE_SQL} AND created_at < ${RANGE_END_SQL}),0)::bigint AS refund,
+       COALESCE((SELECT sum(amount) FROM transactions t WHERE t.store_id=s.id AND kind='BONUS' AND created_at >= ${RANGE_SQL} AND created_at < ${RANGE_END_SQL}),0)::bigint AS bonus,
        COALESCE((SELECT sum(balance) FROM wallets w WHERE w.store_id=s.id),0)::bigint AS wallets_now,
        COALESCE((SELECT sum(signed_delta) FROM ledger_entries l JOIN wallets w ON w.id=l.wallet_id WHERE w.store_id=s.id),0)::bigint AS ledger_now,
        COALESCE((SELECT sum(w.balance) FROM wallets w JOIN cards c ON c.wallet_id=w.id AND c.status='locked' WHERE w.store_id=s.id),0)::bigint AS locked_balance,
@@ -291,13 +294,14 @@ export async function reconciliation(ctx: Ctx, actor: Actor, q: { range?: string
     [ctx.storeId, from, to],
   );
   const x = r.rows[0];
-  const expected = x.opening + x.topup - x.debit + x.refund;
+  const expected = x.opening + x.topup + x.bonus - x.debit + x.refund;
   const byStaff = await ctx.db.query(
     `SELECT u.display_name AS actor_name, t.actor_user_id,
        COALESCE(sum(t.amount) FILTER (WHERE kind='TOPUP' AND payment_method='cash'),0)::bigint AS topup_cash,
        COALESCE(sum(t.amount) FILTER (WHERE kind='TOPUP' AND payment_method='bank_transfer_verified'),0)::bigint AS topup_bank,
        COALESCE(sum(t.amount) FILTER (WHERE kind='DEBIT'),0)::bigint AS debit,
-       COALESCE(sum(t.amount) FILTER (WHERE kind='REFUND'),0)::bigint AS refund, count(*)::int AS tx_count
+       COALESCE(sum(t.amount) FILTER (WHERE kind='REFUND'),0)::bigint AS refund,
+       COALESCE(sum(t.amount) FILTER (WHERE kind='BONUS'),0)::bigint AS bonus, count(*)::int AS tx_count
      FROM transactions t JOIN stores s ON s.id=t.store_id JOIN users u ON u.id=t.actor_user_id
      WHERE t.store_id=$1 AND t.created_at >= ${RANGE_SQL} AND t.created_at < ${RANGE_END_SQL}
      GROUP BY u.display_name, t.actor_user_id ORDER BY u.display_name`,
@@ -312,7 +316,7 @@ export async function reconciliation(ctx: Ctx, actor: Actor, q: { range?: string
   );
   return {
     range: { from, to },
-    opening: x.opening, topup: x.topup, topup_cash: x.topup_cash, topup_bank: x.topup_bank, debit: x.debit, refund: x.refund,
+    opening: x.opening, topup: x.topup, topup_cash: x.topup_cash, topup_bank: x.topup_bank, bonus: x.bonus, debit: x.debit, refund: x.refund,
     expected_closing: expected, closing_ledger: x.closing_ledger,
     period_discrepancy: x.closing_ledger - expected,
     wallets_total_now: x.wallets_now, ledger_total_now: x.ledger_now, wallet_ledger_discrepancy: x.wallets_now - x.ledger_now,
@@ -446,10 +450,18 @@ export async function updateSettings(ctx: Ctx, actor: Actor, body: Record<string
     if (!Number.isSafeInteger(n) || n <= 0 || n > 100_000_000) throw new AppError('VALIDATION', 'Hạn mức phải là số nguyên dương VNĐ.');
     return n;
   };
+  const pct = (v: unknown): number => {
+    if (v === null || v === '' || v === undefined) return 0;
+    const n = Number(v);
+    if (!Number.isInteger(n) || n < 0 || n > 100) throw new AppError('VALIDATION', '% tặng khi nạp phải là số nguyên từ 0 đến 100.');
+    return n;
+  };
   const next: StoreSettings = {
     topup_min: 'topup_min' in body ? lim(body.topup_min) : s.settings.topup_min,
     topup_max: 'topup_max' in body ? lim(body.topup_max) : s.settings.topup_max,
     debit_max: 'debit_max' in body ? lim(body.debit_max) : s.settings.debit_max,
+    bonus_percent: 'bonus_percent' in body ? pct(body.bonus_percent) : s.settings.bonus_percent,
+    bonus_min_topup: 'bonus_min_topup' in body ? lim(body.bonus_min_topup) : s.settings.bonus_min_topup,
     support_phone: 'support_phone' in body ? (typeof body.support_phone === 'string' && body.support_phone.trim() ? body.support_phone.trim().slice(0, 20) : null) : s.settings.support_phone,
   };
   if (next.topup_min && next.topup_max && next.topup_min > next.topup_max) throw new AppError('VALIDATION', 'Mức nạp tối thiểu lớn hơn tối đa.');

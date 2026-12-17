@@ -6,7 +6,7 @@ import { maskPhone, normalizePhone } from '../phone.js';
 import { ensureWallet } from './accounts.js';
 import type { Actor, Ctx } from '../context.js';
 import { audit } from './audit.js';
-import { getStore } from './store.js';
+import { bonusFor, getStore } from './store.js';
 import { QR_PREFIX } from './qr.js';
 import { getReceipt, postTransaction, publicReceipt, runIdempotent, validateIdempotencyKey } from './ledger.js';
 
@@ -168,7 +168,8 @@ export async function previewTx(ctx: Ctx, actor: Actor, body: CommitBody) {
     const before = w.rows[0].balance as number;
     const after = b.kind === 'DEBIT' ? before - b.amount : before + b.amount;
     if (after < 0) throw new AppError('INSUFFICIENT_BALANCE', undefined, { balance: before });
-    return { kind: b.kind, amount: b.amount, balance_before: before, balance_after: after };
+    const bonus = b.kind === 'TOPUP' ? bonusFor((await getStore(c, ctx.storeId)).settings, b.amount) : 0;
+    return { kind: b.kind, amount: b.amount, bonus, balance_before: before, balance_after: after + bonus };
   });
 }
 
@@ -195,6 +196,18 @@ export async function commitTx(ctx: Ctx, actor: Actor, idemKey: unknown, body: C
         idempotencyKey: key, requestHash: hash, paymentMethod: b.payment_method, externalReference: b.external_reference,
         note: b.note, topupRequestId: b.topup_request_id, checkoutId: cs.id, requestId: actor.requestId, ip: actor.ip,
       });
+      // Khuyến mãi tặng % khi nạp: giao dịch BONUS riêng, cùng DB transaction, liên kết giao dịch nạp.
+      if (b.kind === 'TOPUP') {
+        const { settings } = await getStore(c, ctx.storeId);
+        const bonus = bonusFor(settings, b.amount);
+        if (bonus > 0) {
+          await postTransaction(c, {
+            storeId: ctx.storeId, walletId: cs.wallet_id, cardId: cs.card_id, actorUserId: actor.userId, kind: 'BONUS', amount: bonus,
+            idempotencyKey: key + ':bonus', requestHash: hash, originalTxId: txId, note: `Tặng ${settings.bonus_percent}% khi nạp`,
+            requestId: actor.requestId, ip: actor.ip,
+          });
+        }
+      }
       await c.query('UPDATE checkout_sessions SET consumed_at=now() WHERE id=$1', [cs.id]);
       if (b.topup_request_id) await c.query(`UPDATE topup_requests SET status='confirmed', confirmed_tx_id=$2 WHERE id=$1`, [b.topup_request_id, txId]);
       return txId;
@@ -215,7 +228,7 @@ export async function staffHistory(ctx: Ctx, actor: Actor, q: { kind?: string; p
   const params: unknown[] = [ctx.storeId];
   let where = 't.store_id=$1';
   if (!all) { params.push(actor.userId); where += ` AND t.actor_user_id=$${params.length}`; }
-  if (q.kind && ['TOPUP', 'DEBIT', 'REFUND'].includes(q.kind)) { params.push(q.kind); where += ` AND t.kind=$${params.length}`; }
+  if (q.kind && ['TOPUP', 'DEBIT', 'REFUND', 'BONUS'].includes(q.kind)) { params.push(q.kind); where += ` AND t.kind=$${params.length}`; }
   const page = Math.max(1, Math.min(1000, Number(q.page) || 1));
   const r = await ctx.db.query(
     `SELECT t.id, t.code, t.kind, t.amount, t.balance_before, t.balance_after, t.created_at, t.payment_method, t.note,

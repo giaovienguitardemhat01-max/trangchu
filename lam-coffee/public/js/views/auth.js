@@ -33,15 +33,6 @@ export function loginView() {
   const tabs = [['pw', 'Mật khẩu'], cfg.otp_login && ['phone', 'Mã OTP'], cfg.google && ['google', 'Google']].filter(Boolean);
   if (!tabs.some(([t]) => t === l.tab)) l.tab = 'pw';
   const tabBar = tabs.length > 1 ? `<div class="tabs section" role="tablist">${tabs.map(([t, label]) => `<button role="tab" aria-selected="${l.tab === t}" class="${l.tab === t ? 'active' : ''}" data-action="loginTab" data-tab="${t}">${label}</button>`).join('')}</div>` : '<div class="section"></div>';
-  if (cfg.demo) {
-    return `<div class="login"><div class="loginleft"><div>${brand()}<button class="backhome section" data-action="goHome">← Trang chủ</button></div><div><div class="eyebrow" style="color:#d9c291">LAM MEMBERSHIP</div><h1>${esc(BRAND.tagline)}</h1><p style="margin-top:14px;color:#f0e3d2">${esc(BRAND.intro)}</p></div>${card({ name: 'Thành viên LAM', code: 'LC••••••••', balance: null, status: 'active' })}</div>
-    <div class="loginright"><div class="loginbox"><span class="eyebrow">Bản demo</span><h1>Đăng nhập</h1><p class="muted">Dữ liệu giả lập, không giao dịch tiền thật.</p>
-    <div class="notice section"><b>Tài khoản thử</b> — bấm để điền số, rồi nhập mật khẩu (lần đầu = chính số điện thoại):
-      <div class="actions" style="margin-top:8px">${[['0901000001', 'Chủ quán'], ['0901000002', 'Quầy'], ['0901230128', 'Khách Minh Anh'], ['0981230131', 'Khách thẻ khóa']].map(([ph, t]) => `<button class="btn alt" type="button" data-action="fillPhone" data-phone="${ph}">${t} · ${ph}</button>`).join('')}</div></div>
-    <div id="loginerr" role="alert">${l.error ? `<div class="notice error">${esc(l.error)}</div>` : ''}</div>
-    ${pwForm}
-    <p class="sub">Chủ quán, quầy và khách đều đăng nhập bằng số điện thoại + mật khẩu.</p></div></div></div>`;
-  }
   return `<div class="login"><div class="loginleft"><div>${brand()}<button class="backhome section" data-action="goHome">← Trang chủ</button></div><div><div class="eyebrow" style="color:#d9c291">LAM MEMBERSHIP</div><h1>${esc(BRAND.tagline)}</h1><p style="margin-top:14px;color:#f0e3d2">${esc(BRAND.intro)}</p></div>${card({ name: 'Thành viên LAM', code: 'LC••••••••', balance: null, status: 'active' })}</div>
   <div class="loginright"><div class="loginbox"><span class="eyebrow">Chào mừng bạn</span><h1>Đăng nhập thành viên</h1><p class="muted">Một tài khoản, một chiếc thẻ LAM.</p>
   ${tabBar}
@@ -52,7 +43,6 @@ export function loginView() {
 }
 
 actions.goHome = () => go('/');
-actions.fillPhone = (el) => { L().phone = el.dataset.phone; const p = document.getElementById('phone'); if (p) p.value = el.dataset.phone; document.getElementById('password')?.focus(); };
 actions.loginTab = (el) => { const l = L(); l.tab = el.dataset.tab; l.error = ''; render(); };
 actions.otpChangePhone = () => { const l = L(); l.step = 'phone'; l.error = ''; l.devCode = ''; render(); };
 
@@ -227,7 +217,7 @@ forms.onboard = async (f) => {
 actions.showTerms = () => openModal('Điều khoản & Chính sách bảo mật', `
   <div class="notice">Bản nháp kỹ thuật — nội dung chính thức cần chủ quán LAM COFFEE và tư vấn pháp lý phê duyệt trước khi nhận tiền thật.</div>
   <p class="sub">• Tiền nạp trước chỉ dùng mua sản phẩm tại LAM theo chính sách được công bố; không chuyển tiền giữa người dùng, không rút tiền tự động.</p>
-  <p class="sub">• Ưu đãi, thời hạn sử dụng số dư, hoàn tiền mặt: <b>chưa áp dụng</b> cho tới khi có chính sách chính thức.</p>
+  <p class="sub">• Ưu đãi tặng % khi nạp theo chương trình quán công bố tại thời điểm nạp; tiền tặng chỉ dùng mua sản phẩm, không quy đổi tiền mặt, không hoàn lại khi hủy thẻ. Thời hạn sử dụng số dư, hoàn tiền mặt: <b>chưa áp dụng</b>.</p>
   <p class="sub">• Dữ liệu thu thập: tên hiển thị, số điện thoại/email đã xác minh, lịch sử giao dịch thẻ. Không chia sẻ cho bên thứ ba ngoài nhà cung cấp hạ tầng/xác thực cần thiết.</p>
   <p class="sub">• Mã QR thanh toán chỉ có hiệu lực ngắn và dùng một lần. Không chụp màn hình gửi người khác.</p>
   <p class="sub">• Mất điện thoại hoặc phát hiện giao dịch lạ: liên hệ quầy để khóa thẻ; số dư được giữ nguyên.</p>

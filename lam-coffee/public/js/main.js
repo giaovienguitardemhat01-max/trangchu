@@ -119,7 +119,19 @@ setRender(doRender);
 
 /** Tải dữ liệu cho màn hình hiện tại rồi vẽ lại. */
 export async function refresh() {
-  if (!S.me || S.me.user.needs_onboarding || S.me.user.needs_password_change) return render();
+  if (!S.me) {
+    render();
+    // Trang chủ: lấy cấu hình mới nhất (vd. % tặng khi nạp vừa đổi); chỉ vẽ lại khi có thay đổi
+    // để không xóa nội dung người dùng đang nhập ở màn khác.
+    if (S.path === '/') {
+      try {
+        const c = await get('/api/auth/config');
+        if (JSON.stringify(c) !== JSON.stringify(S.config)) { S.config = c; if (S.path === '/' && !S.me) render(); }
+      } catch { /* giữ cấu hình cũ */ }
+    }
+    return;
+  }
+  if (S.me.user.needs_onboarding || S.me.user.needs_password_change) return render();
   const seq = ++loadSeq;
   const sec = section();
   try {

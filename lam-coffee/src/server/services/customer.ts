@@ -36,7 +36,7 @@ export async function getMe(ctx: Ctx, actor: Actor, csrf: string, authMethod = '
       google: google ? { masked: maskEmail(google.email), verified: !!google.verified_at } : null,
     },
     roles, active_role: actor.role, permissions: actor.role === 'customer' ? [] : permissions,
-    store: { name: store.name, support_phone: store.settings.support_phone },
+    store: { name: store.name, support_phone: store.settings.support_phone, bonus_percent: store.settings.bonus_percent, bonus_min_topup: store.settings.bonus_min_topup },
     csrf_token: csrf,
   };
 }
@@ -65,7 +65,7 @@ export async function myTransactions(ctx: Ctx, actor: Actor, q: { kind?: string;
   const w = await myWallet(ctx, actor.userId);
   const params: unknown[] = [w.id];
   let where = 't.wallet_id=$1';
-  if (q.kind && ['TOPUP', 'DEBIT', 'REFUND'].includes(q.kind)) { params.push(q.kind); where += ` AND t.kind=$2`; }
+  if (q.kind && ['TOPUP', 'DEBIT', 'REFUND', 'BONUS'].includes(q.kind)) { params.push(q.kind); where += ` AND t.kind=$2`; }
   const page = Math.max(1, Math.min(1000, Number(q.page) || 1));
   const r = await ctx.db.query(
     `SELECT t.id, t.code, t.kind, t.amount, t.balance_before, t.balance_after, t.status, t.created_at, t.note, t.reason,
