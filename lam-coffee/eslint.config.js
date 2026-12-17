@@ -15,7 +15,7 @@ export default [
   },
   { files: ['public/**/*.js'], languageOptions: { globals: { ...globals.browser }, sourceType: 'module' }, rules: { 'no-unused-vars': ['error', { argsIgnorePattern: '^_' }] } },
   { files: ['demo/mock-api.js', 'demo/entry.js'], languageOptions: { globals: { ...globals.browser }, sourceType: 'module' } },
-  { files: ['demo/build.mjs', 'deploy/build.mjs'], languageOptions: { globals: { ...globals.node } } },
+  { files: ['demo/build.mjs', 'deploy/build.mjs', 'scripts/*.mjs'], languageOptions: { globals: { ...globals.node } } },
   { files: ['e2e/**/*.cjs'], languageOptions: { sourceType: 'commonjs', globals: { ...globals.node, ...globals.browser } } },
   { files: ['public/sw.js'], languageOptions: { globals: { ...globals.serviceworker } } },
 ];

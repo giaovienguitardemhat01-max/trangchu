@@ -187,7 +187,7 @@ test.describe.serial('Luồng nghiệp vụ LAM COFFEE', () => {
     const p = owner.page;
     await expect(p.locator('.metric').first()).toBeVisible();
     await p.screenshot({ path: SHOTS + 'owner-dashboard-desktop.png', fullPage: true });
-    await p.click('.side [data-nav="/admin/transactions"]');
+    await p.click('.mobilebar [data-nav="/admin/transactions"]');
     await p.locator('tr.clickable', { hasText: '45.000' }).first().click();
     await p.click('[data-action=refundForm]');
     await p.fill('#rreason', 'Khách hủy món');
@@ -197,7 +197,7 @@ test.describe.serial('Luồng nghiệp vụ LAM COFFEE', () => {
     await expect(p.locator('#modal-body')).toContainText('Khách hủy món');
     await expect(p.locator('[data-action=refundForm]')).toHaveCount(0);
     await p.keyboard.press('Escape');
-    await p.click('.side [data-nav="/admin/reports"]');
+    await p.click('.mobilebar [data-nav="/admin/reports"]');
     await expect(p.locator('.panel .chip', { hasText: 'Khớp' })).toBeVisible();
     await expect(p.locator('.zero').first()).toContainText('0');
     await expect(p.locator('.nonzero')).toHaveCount(0);
@@ -208,7 +208,7 @@ test.describe.serial('Luồng nghiệp vụ LAM COFFEE', () => {
 
   test('Chủ khóa thẻ khách bằng lý do; khách thấy thông báo khóa và không tạo được QR', async () => {
     const p = owner.page;
-    await p.click('.side [data-nav="/admin/members"]');
+    await p.click('.mobilebar [data-nav="/admin/members"]');
     await p.fill('#memberQuery', 'Minh Anh');
     await p.click('form[data-form=memberSearch] button');
     await p.locator('tr.clickable', { hasText: 'Minh Anh' }).click();

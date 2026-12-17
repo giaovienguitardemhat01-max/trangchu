@@ -1,0 +1,30 @@
+/* TỰ SINH bởi scripts/phone-css.mjs — không sửa tay. */
+html.phone .shell{display:block}html.phone .side{display:none}html.phone .main{padding:18px 16px 100px}html.phone .top{margin-bottom:20px}html.phone .top h1{font-size:23px}html.phone .profile small{display:none}html.phone .grid,html.phone .grid.three{grid-template-columns:1fr;gap:13px}html.phone .grid.four{gap:10px}html.phone .panel{padding:17px;border-radius:16px}html.phone .metric .money{font-size:19px}html.phone .card{padding:22px}html.phone .mobilebar{display:flex;position:fixed;bottom:0;left:0;right:0;background:#fffaf4;border-top:1px solid var(--line);z-index:5;justify-content:space-around;padding:8px 3px max(9px,env(safe-area-inset-bottom));gap:2px}html.phone .mobilebar button{background:none;color:var(--muted);font-size:10px;padding:5px 3px;flex:1;min-width:0}html.phone .mobilebar button.active{color:var(--coffee);font-weight:750}html.phone .mobilebar svg{display:block;margin:0 auto 3px;width:20px;height:20px}html.phone .mobilehead{display:flex;justify-content:space-between;align-items:center;margin-bottom:20px}html.phone .mobilehead .brand{font-size:20px}html.phone .mobilehead .brand span{font-size:8px}html.phone .login{display:block}html.phone .loginleft{padding:23px 23px 30px;gap:22px}html.phone .loginleft h1{font-size:32px}html.phone .loginleft .card{display:none}html.phone .loginright{padding:27px 20px 40px}html.phone .loginbox h1{font-size:25px}html.phone .qr{width:190px}html.phone .demo{font-size:10px;padding:7px}html.phone .top .profile{display:none}html.phone .banner{padding:16px}html.phone .banner h2{font-size:20px}html.phone #toast{bottom:86px;right:14px;left:14px;max-width:none}html.phone .headrow{gap:7px}html.phone .money{font-size:27px}
+html.phone .quick.four button{font-size:11px;padding:11px 4px}html.phone .amountbig{font-size:24px!important}html.phone .main{padding-bottom:calc(100px + env(safe-area-inset-bottom))}html.phone table{font-size:12px}html.phone .filters .field{min-width:46%}html.phone .hide-m{display:none}html.phone .modal{border-radius:22px 22px 0 0;align-self:end;max-height:92vh;padding-bottom:max(25px,env(safe-area-inset-bottom))}html.phone .modalback{padding:0;place-items:end center}
+
+html.phone .qrgrid .qrpanel{order:-1}html.phone .qrgrid{display:flex;flex-direction:column}
+html.phone .hasco .identify{display:none}html.phone .summary .money{font-size:21px!important}
+html.phone .lgrid{grid-template-columns:1fr;gap:28px}html.phone .lhero{padding:36px 0 44px}html.phone .lcard .card{max-width:340px}html.phone .lfeat{grid-template-columns:1fr}html.phone .lsec{padding:40px 0}html.phone .lhead nav{gap:10px}
+html.phone .top .eyebrow{display:none}html.phone .mobilehead{margin-bottom:12px}html.phone .demo{font-size:10px;padding:6px 10px}
+
+html.phone table.stack{white-space:normal}html.phone table.stack thead{display:none}html.phone table.stack tr{display:block;padding:10px 0;border-bottom:1px solid var(--line)}html.phone table.stack td{display:flex;justify-content:space-between;align-items:baseline;gap:14px;border:0;padding:3px 0;text-align:right}html.phone table.stack td::before{content:attr(data-l);color:var(--muted);font-size:11px;font-weight:700;text-align:left;flex:none;max-width:45%}html.phone table.stack td:first-child{font-size:13px}html.phone table.stack td.hide-m{display:none}html.phone table.stack tr.clickable td{background:none!important}html.phone .tablewrap{overflow:visible}
+
+html.phone .filters .txcard{flex-basis:100%}
+html.phone .lpromogrid{grid-template-columns:1fr}
+html.phone .ownerquick{grid-template-columns:1fr 1fr}html.phone .ownerquick .btn.ghost{grid-column:1/-1}
+html.phone table.stack td:last-child{justify-content:flex-end}html.phone table.stack td:last-child::before{content:''}
+
+/* ---- Khung điện thoại căn giữa trên màn hình rộng ---- */
+@media(min-width:521px){
+  html.phone body{background:#e9dccd}
+  html.phone #app{max-width:460px;margin:0 auto;min-height:100vh;background:var(--cream);box-shadow:0 0 0 1px #00000008,0 20px 60px #4e2d1822}
+  html.phone .mobilebar,html.phone .offline{left:50%!important;right:auto!important;width:460px;transform:translateX(-50%)}
+  html.phone #toast{left:50%!important;right:auto!important;width:430px;transform:translateX(-50%)}
+  html.phone .modalback{padding:0}
+  html.phone .modal{width:460px!important;max-width:460px}
+  html.phone .lhead{position:sticky}
+}
+html.phone .grid.four{grid-template-columns:repeat(2,minmax(0,1fr))}
+html.phone .ownerquick{grid-template-columns:1fr 1fr}
+html.phone .lgrid{grid-template-columns:1fr}
+html.phone .lfeat,html.phone .lsteps,html.phone .lroles,html.phone .lpromogrid{grid-template-columns:1fr}
