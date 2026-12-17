@@ -296,7 +296,7 @@ export async function reconciliation(ctx: Ctx, actor: Actor, q: { range?: string
   const x = r.rows[0];
   const expected = x.opening + x.topup + x.bonus - x.debit + x.refund;
   const byStaff = await ctx.db.query(
-    `SELECT u.display_name AS actor_name, t.actor_user_id,
+    `SELECT CASE WHEN t.channel='self' THEN 'Khách tự thanh toán (QR quán)' ELSE u.display_name END AS actor_name, CASE WHEN t.channel='self' THEN NULL ELSE t.actor_user_id END AS actor_user_id,
        COALESCE(sum(t.amount) FILTER (WHERE kind='TOPUP' AND payment_method='cash'),0)::bigint AS topup_cash,
        COALESCE(sum(t.amount) FILTER (WHERE kind='TOPUP' AND payment_method='bank_transfer_verified'),0)::bigint AS topup_bank,
        COALESCE(sum(t.amount) FILTER (WHERE kind='DEBIT'),0)::bigint AS debit,
@@ -304,7 +304,7 @@ export async function reconciliation(ctx: Ctx, actor: Actor, q: { range?: string
        COALESCE(sum(t.amount) FILTER (WHERE kind='BONUS'),0)::bigint AS bonus, count(*)::int AS tx_count
      FROM transactions t JOIN stores s ON s.id=t.store_id JOIN users u ON u.id=t.actor_user_id
      WHERE t.store_id=$1 AND t.created_at >= ${RANGE_SQL} AND t.created_at < ${RANGE_END_SQL}
-     GROUP BY u.display_name, t.actor_user_id ORDER BY u.display_name`,
+     GROUP BY 1, 2 ORDER BY 1`,
     [ctx.storeId, from, to],
   );
   const pending = await ctx.db.query(
@@ -462,6 +462,8 @@ export async function updateSettings(ctx: Ctx, actor: Actor, body: Record<string
     debit_max: 'debit_max' in body ? lim(body.debit_max) : s.settings.debit_max,
     bonus_percent: 'bonus_percent' in body ? pct(body.bonus_percent) : s.settings.bonus_percent,
     bonus_min_topup: 'bonus_min_topup' in body ? lim(body.bonus_min_topup) : s.settings.bonus_min_topup,
+    self_pay_enabled: 'self_pay_enabled' in body ? body.self_pay_enabled === true || body.self_pay_enabled === 'true' : s.settings.self_pay_enabled,
+    self_pay_max: 'self_pay_max' in body ? lim(body.self_pay_max) : s.settings.self_pay_max,
     support_phone: 'support_phone' in body ? (typeof body.support_phone === 'string' && body.support_phone.trim() ? body.support_phone.trim().slice(0, 20) : null) : s.settings.support_phone,
   };
   if (next.topup_min && next.topup_max && next.topup_min > next.topup_max) throw new AppError('VALIDATION', 'Mức nạp tối thiểu lớn hơn tối đa.');

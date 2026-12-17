@@ -3,7 +3,7 @@
 // theo server thật (src/server/services/*) để duyệt giao diện và quy trình.
 import QRCode from 'qrcode';
 
-const KEY = 'lam-demo-v3';
+const KEY = 'lam-demo-v4';
 const TZ = 'Asia/Ho_Chi_Minh';
 const QR_TTL = 120;
 const MSG = {
@@ -65,7 +65,7 @@ function addUser(name, phone, role, perms) {
 }
 function seed() {
   D = { resets: [], users: [], wallets: [], cards: [], members: [], invites: [], qrs: [], checkouts: [], topups: [], txs: [], audit: [], otps: {}, session: null, txSeq: 1000,
-    store: { name: 'LAM COFFEE', settings: { topup_min: null, topup_max: null, debit_max: null, support_phone: null, bonus_percent: 20, bonus_min_topup: null } } };
+    store: { name: 'LAM COFFEE', settings: { topup_min: null, topup_max: null, debit_max: null, support_phone: null, bonus_percent: 20, bonus_min_topup: null, self_pay_enabled: true, self_pay_max: null } } };
   const owner = addUser('Chủ LAM', '+84901000001', 'owner');
   const staff = addUser('Quản lý quầy', '+84901000002', 'staff', ['pos.debit', 'pos.topup', 'pos.lookup', 'pos.member_create']);
   const ma = addUser('Minh Anh', '+84901230128');
@@ -109,7 +109,7 @@ function receipt(t) {
   const ref = D.txs.find((x) => x.original_tx_id === t.id && x.kind === 'REFUND');
   const bon = D.txs.find((x) => x.original_tx_id === t.id && x.kind === 'BONUS');
   return { id: t.id, code: t.code, kind: t.kind, amount: t.amount, balance_before: t.balance_before, balance_after: t.balance_after, status: 'posted',
-    payment_method: t.payment_method, external_reference: t.external_reference, note: t.note, reason: t.reason, created_at: t.created_at, card_code: t.card_code,
+    payment_method: t.payment_method, channel: t.channel || 'counter', external_reference: t.external_reference, note: t.note, reason: t.reason, created_at: t.created_at, card_code: t.card_code,
     actor_name: userById(t.actor)?.name, customer_name: userById(w.userId)?.name, original_code: orig?.code || null, refund_code: ref?.code || null, bonus: bon ? { code: bon.code, amount: bon.amount, balance_after: bon.balance_after } : null };
 }
 
@@ -169,7 +169,7 @@ const bonusFor = (amount) => { const s = D.store.settings; if (!s.bonus_percent 
 const R = [];
 const on = (m, re, fn) => R.push([m, re, fn]);
 
-on('GET', /^\/api\/auth\/config$/, () => ({ google: false, google_mode: null, otp_provider: 'disabled', env: 'demo', dev: true, demo: true, password_login: true, otp_login: false, store_name: D.store.name, support_phone: D.store.settings.support_phone, bonus_percent: D.store.settings.bonus_percent, bonus_min_topup: D.store.settings.bonus_min_topup }));
+on('GET', /^\/api\/auth\/config$/, () => ({ google: false, google_mode: null, otp_provider: 'disabled', env: 'demo', dev: true, demo: true, password_login: true, otp_login: false, store_name: D.store.name, support_phone: D.store.settings.support_phone, bonus_percent: D.store.settings.bonus_percent, bonus_min_topup: D.store.settings.bonus_min_topup, self_pay_enabled: D.store.settings.self_pay_enabled }));
 // Mật khẩu demo lưu dạng thường trong trình duyệt (chỉ demo). Server thật dùng scrypt.
 const isDefaultPw = (pw, phone) => { const s = String(pw).replace(/[\s.\-()]/g, ''); return s === '0' + phone.slice(3) || s === phone || s === phone.slice(1); };
 on('POST', /^\/api\/auth\/password\/login$/, (b) => {
@@ -268,7 +268,7 @@ on('GET', /^\/api\/me$/, () => {
   const a = actor(); const u = userById(a.userId); const r = rolesOf(a.userId);
   return { user: { id: u.id, display_name: u.name, needs_onboarding: !u.onboarded, needs_password_change: D.session.method === 'password_default' },
     identities: { phone: u.phone ? { masked: maskPhone(u.phone), verified: u.verified !== false } : null, google: null },
-    roles: r.roles, active_role: a.role, permissions: a.perms, store: { name: D.store.name, support_phone: D.store.settings.support_phone, bonus_percent: D.store.settings.bonus_percent, bonus_min_topup: D.store.settings.bonus_min_topup }, csrf_token: D.session.csrf };
+    roles: r.roles, active_role: a.role, permissions: a.perms, store: { name: D.store.name, support_phone: D.store.settings.support_phone, bonus_percent: D.store.settings.bonus_percent, bonus_min_topup: D.store.settings.bonus_min_topup, self_pay_enabled: D.store.settings.self_pay_enabled, self_pay_max: D.store.settings.self_pay_max ?? D.store.settings.debit_max }, csrf_token: D.session.csrf };
 });
 on('POST', /^\/api\/me\/onboarding$/, (b) => {
   const a = actor(); const n = String(b.display_name || '').trim();
@@ -333,6 +333,29 @@ function newCheckout(a, cardId, method) {
   const co = { id: uid(), staff: a.userId, cardId, method, debit: method !== 'manual', exp: Date.now() + 300_000, consumed: false };
   D.checkouts.push(co); return co;
 }
+on('POST', /^\/api\/me\/pay$/, (b, _q, _m, h) => {
+  const a = actor(); const key = h['idempotency-key'];
+  if (!key || !/^[A-Za-z0-9_-]{16,80}$/.test(key)) fail('VALIDATION', 'Thiếu hoặc sai Idempotency-Key.');
+  const amount = parseAmount(b.amount); const note = String(b.note || '').trim().slice(0, 80) || null;
+  const hash = JSON.stringify(['self', amount, note]);
+  const prev = D.txs.find((t) => t.actor === a.userId && t.key === key);
+  if (prev) { if (prev.hash !== hash) fail('IDEMPOTENCY_CONFLICT'); return { receipt: receipt(prev), replayed: true }; }
+  const s = D.store.settings;
+  if (!s.self_pay_enabled) fail('FORBIDDEN', 'Quán đang tắt tự thanh toán bằng mã QR. Vui lòng thanh toán tại quầy.');
+  const max = s.self_pay_max ?? s.debit_max; if (max && amount > max) fail('LIMIT_EXCEEDED');
+  const w = walletOfUser(a.userId); if (cardOfWallet(w.id).status !== 'active') fail('CARD_LOCKED');
+  const t = postTx({ wallet: w, actor: a.userId, kind: 'DEBIT', amount, note: note ? 'Khách tự thanh toán · ' + note : 'Khách tự thanh toán (QR quán)', key, hash });
+  t.channel = 'self';
+  return { receipt: receipt(t), replayed: false, _status: 201 };
+});
+on('GET', /^\/api\/pos\/self-payments$/, () => {
+  const a = actor(); if (a.role === 'customer') fail('FORBIDDEN');
+  return { items: D.txs.filter((t) => t.channel === 'self').sort((x, y) => y.created_at.localeCompare(x.created_at)).slice(0, 20).map((t) => { const r = receipt(t); const u = userById(D.wallets.find((w) => w.id === t.wallet_id).userId); return { ...r, customer_name: u.name, phone_masked: maskPhone(u.phone), refunded: D.txs.some((x) => x.original_tx_id === t.id) }; }) };
+});
+on('GET', /^\/api\/admin\/store-qr$/, async () => {
+  needOwner(actor()); const url = location.origin + '/pay';
+  return { url, svg: await QRCode.toString(url, { type: 'svg', errorCorrectionLevel: 'Q', margin: 2, color: { dark: '#302018', light: '#ffffff' } }), store_name: D.store.name, enabled: D.store.settings.self_pay_enabled };
+});
 on('POST', /^\/api\/pos\/scan$/, (b) => {
   const a = actor();
   if (!a.perms.some((p) => ['pos.debit', 'pos.topup', 'pos.lookup'].includes(p))) fail('FORBIDDEN');
@@ -573,7 +596,7 @@ on('PATCH', /^\/api\/admin\/settings$/, (b) => {
   const lim = (v) => { if (v == null || v === '') return null; const n = Number(v); if (!Number.isSafeInteger(n) || n <= 0) fail('VALIDATION', 'Hạn mức phải là số nguyên dương VNĐ.'); return n; };
   const s = D.store.settings;
   const pct = (v) => { if (v == null || v === '') return 0; const n = Number(v); if (!Number.isInteger(n) || n < 0 || n > 100) fail('VALIDATION', '% tặng khi nạp phải là số nguyên từ 0 đến 100.'); return n; };
-  Object.assign(s, { topup_min: lim(b.topup_min), topup_max: lim(b.topup_max), debit_max: lim(b.debit_max), bonus_percent: pct(b.bonus_percent), bonus_min_topup: lim(b.bonus_min_topup), support_phone: String(b.support_phone || '').trim() || null });
+  Object.assign(s, { topup_min: lim(b.topup_min), topup_max: lim(b.topup_max), debit_max: lim(b.debit_max), bonus_percent: pct(b.bonus_percent), bonus_min_topup: lim(b.bonus_min_topup), self_pay_enabled: b.self_pay_enabled !== false, self_pay_max: lim(b.self_pay_max), support_phone: String(b.support_phone || '').trim() || null });
   if (b.name && String(b.name).trim()) D.store.name = String(b.name).trim().slice(0, 60);
   audit('settings.updated', a.userId);
   return { name: D.store.name, timezone: TZ, settings: s, policies: { online_topup: 'phase2', promotions: 'pending_approval', expiry: 'pending_approval', cash_refund: 'pending_approval' } };

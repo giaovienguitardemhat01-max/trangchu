@@ -150,7 +150,7 @@ export async function buildApp(cfg: Config, opts: { logger?: boolean } = {}) {
     return reply.sendFile('index.html', PUBLIC_DIR);
   };
   app.get('/', spa);
-  for (const p of ['/login', '/onboarding', '/app', '/app/*', '/pos', '/pos/*', '/admin', '/admin/*']) app.get(p, spa);
+  for (const p of ['/login', '/onboarding', '/pay', '/app', '/app/*', '/pos', '/pos/*', '/admin', '/admin/*']) app.get(p, spa);
   app.setNotFoundHandler((req, reply) => {
     if (req.url.startsWith('/api/')) return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'Không tìm thấy.' } });
     return reply.status(404).type('text/html').send('<!doctype html><meta charset="utf-8"><title>404</title><p>Không tìm thấy trang. <a href="/">Về trang chủ</a></p>');

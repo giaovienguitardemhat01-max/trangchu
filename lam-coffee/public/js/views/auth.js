@@ -35,6 +35,7 @@ export function loginView() {
   const tabBar = tabs.length > 1 ? `<div class="tabs section" role="tablist">${tabs.map(([t, label]) => `<button role="tab" aria-selected="${l.tab === t}" class="${l.tab === t ? 'active' : ''}" data-action="loginTab" data-tab="${t}">${label}</button>`).join('')}</div>` : '<div class="section"></div>';
   return `<div class="login"><div class="loginleft"><div>${brand()}<button class="backhome section" data-action="goHome">← Trang chủ</button></div><div><div class="eyebrow" style="color:#d9c291">LAM MEMBERSHIP</div><h1>${esc(BRAND.tagline)}</h1><p style="margin-top:14px;color:#f0e3d2">${esc(BRAND.intro)}</p></div>${card({ name: 'Thành viên LAM', code: 'LC••••••••', balance: null, status: 'active' })}</div>
   <div class="loginright"><div class="loginbox"><span class="eyebrow">Chào mừng bạn</span><h1>Đăng nhập thành viên</h1><p class="muted">Một tài khoản, một chiếc thẻ LAM.</p>
+  ${(() => { try { return sessionStorage.getItem('lam_after_login') ? '<div class="notice promo-note section">Bạn vừa quét mã QR của quán. Đăng nhập để tự thanh toán bằng thẻ LAM.</div>' : ''; } catch { return ''; } })()}
   ${tabBar}
   <div id="loginerr" role="alert">${l.error ? `<div class="notice error">${esc(l.error)}</div>` : ''}</div>
   ${l.tab === 'pw' ? pwForm : l.tab === 'phone' ? phoneForm : google}

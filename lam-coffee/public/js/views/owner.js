@@ -66,6 +66,7 @@ export function ownerView() {
         <button data-nav="/admin/transactions">${icon('history')}<span><b>Giao dịch & hoàn tiền</b><br><small>Lọc, xem chi tiết, hoàn về thẻ</small></span><span class="chev">${icon('chev')}</span></button>
         <button data-nav="/admin/reports">${icon('chart')}<span><b>Báo cáo đối soát</b><br><small>Đầu kỳ + nạp − trừ + hoàn, xuất CSV</small></span><span class="chev">${icon('chev')}</span></button>
         <button data-nav="/admin/settings">${icon('settings')}<span><b>Cài đặt hệ thống</b><br><small>Nhân viên, phân quyền, hạn mức</small></span><span class="chev">${icon('chev')}</span></button>
+        <button data-action="showStoreQr">${icon('store')}<span><b>Mã QR của quán</b><br><small>In dán quầy · khách tự quét, tự thanh toán</small></span><span class="chev">${icon('chev')}</span></button>
         <button data-nav="/pos">${icon('qr')}<span><b>Quầy thanh toán</b><br><small>Quét QR, trừ/nạp tiền</small></span><span class="chev">${icon('chev')}</span></button></div></div></div>
       <div class="panel section"><div class="headrow"><h2>Giao dịch mới nhất</h2><button class="link" data-nav="/admin/transactions">Xem tất cả</button></div>${txlist(d.latest, { empty: 'Chưa có giao dịch.' })}</div>`;
   }
@@ -133,7 +134,11 @@ export function ownerView() {
       <div class="field"><label for="sphone">Hotline hỗ trợ</label><input id="sphone" name="support_phone" value="${esc(s.support_phone || '')}" maxlength="20" placeholder="Chưa thiết lập"></div>
       <div class="grid"><div class="field"><label for="tmin">Nạp tối thiểu (đ)</label><input id="tmin" name="topup_min" inputmode="numeric" value="${s.topup_min ?? ''}" placeholder="Chưa chốt"></div><div class="field"><label for="tmax">Nạp tối đa / lần (đ)</label><input id="tmax" name="topup_max" inputmode="numeric" value="${s.topup_max ?? ''}" placeholder="Chưa chốt"></div></div>
       <div class="grid"><div class="field"><label for="bpct">Tặng khi nạp (%)</label><input id="bpct" name="bonus_percent" inputmode="numeric" value="${s.bonus_percent ?? 0}" placeholder="0 = tắt"></div><div class="field"><label for="bmin">Áp dụng từ mức nạp (đ)</label><input id="bmin" name="bonus_min_topup" inputmode="numeric" value="${s.bonus_min_topup ?? ''}" placeholder="Mọi mức"></div></div>
-      <div class="field"><label for="dmax">Trừ tối đa / giao dịch (đ)</label><input id="dmax" name="debit_max" inputmode="numeric" value="${s.debit_max ?? ''}" placeholder="Không giới hạn"></div>
+      <h3 class="section">Khách tự thanh toán bằng mã QR quán</h3>
+      <label class="check"><input type="checkbox" name="self_pay_enabled" ${s.self_pay_enabled ? 'checked' : ''}> <span>Cho phép khách quét mã QR của quán để tự trừ tiền từ thẻ</span></label>
+      <div class="field"><label for="spmax">Tối đa mỗi lần khách tự thanh toán (đ)</label><input id="spmax" name="self_pay_max" inputmode="numeric" value="${s.self_pay_max ?? ''}" placeholder="Theo hạn mức trừ chung"></div>
+      <button type="button" class="btn alt full" data-action="showStoreQr">${icon('qr', 18)} Xem / in mã QR của quán</button>
+      <div class="field section"><label for="dmax">Trừ tối đa / giao dịch (đ)</label><input id="dmax" name="debit_max" inputmode="numeric" value="${s.debit_max ?? ''}" placeholder="Không giới hạn"></div>
       <button class="btn full" type="submit">Lưu cài đặt</button></form>
       <h3 class="section">Chính sách thẻ</h3><div class="lineitem"><span>Đơn vị tiền</span><b>VND</b></div><div class="lineitem"><span>Nạp tại quầy</span><span class="chip">Bật</span></div>
       <div class="lineitem"><span>Nạp online (cổng thanh toán)</span>${pol(se.policies.online_topup)}</div><div class="lineitem"><span>Ưu đãi tặng khi nạp</span>${s.bonus_percent ? `<span class="chip">Đang bật ${s.bonus_percent}%</span>` : '<span class="chip warn">Tắt</span>'}</div>
@@ -290,7 +295,7 @@ actions.revokeStaff = async (el) => {
 forms.settings = async (f) => {
   const v = (n) => field(f, n).replace(/[.\s,đ]/g, '');
   await busy(f.querySelector('button'), async () => {
-    try { const saved = await patch('/api/admin/settings', { name: field(f, 'name'), support_phone: field(f, 'support_phone'), topup_min: v('topup_min') || null, topup_max: v('topup_max') || null, debit_max: v('debit_max') || null, bonus_percent: v('bonus_percent') || 0, bonus_min_topup: v('bonus_min_topup') || null }); loadToken++; O().settings = saved; render(); toast('Đã lưu cài đặt.'); await hooks.loadMe(); await hooks.refresh(); }
+    try { const saved = await patch('/api/admin/settings', { name: field(f, 'name'), support_phone: field(f, 'support_phone'), topup_min: v('topup_min') || null, topup_max: v('topup_max') || null, debit_max: v('debit_max') || null, bonus_percent: v('bonus_percent') || 0, bonus_min_topup: v('bonus_min_topup') || null, self_pay_enabled: f.elements.namedItem('self_pay_enabled').checked, self_pay_max: v('self_pay_max') || null }); loadToken++; O().settings = saved; render(); toast('Đã lưu cài đặt.'); await hooks.loadMe(); await hooks.refresh(); }
     catch (e) { toast(e.message, 'error'); }
   });
 };
@@ -329,3 +334,17 @@ actions.ownerTopupCard = async (el) => {
     } catch (e) { toast(e.message, 'error'); }
   });
 };
+
+// ---------- Mã QR của quán (in dán ở quầy) ----------
+actions.showStoreQr = async () => {
+  openModal('Mã QR thanh toán của quán', loading);
+  try {
+    const q = await get('/api/admin/store-qr');
+    updateModal(`<div class="printqr"><div class="pq-brand">LAM<span>COFFEE</span></div><div class="pq-title">Quét mã để thanh toán bằng thẻ LAM</div>
+      <div class="pq-code">${q.svg}</div><div class="pq-steps">Mở camera điện thoại → quét mã → nhập số tiền hóa đơn → Thanh toán<br>Đưa màn hình "Đã thanh toán" cho nhân viên xem</div><div class="pq-url">${esc(q.url)}</div></div>
+      ${q.enabled ? '' : '<div class="notice error">Tính năng tự thanh toán đang TẮT. Bật trong Cài đặt trước khi dán mã.</div>'}
+      <div class="notice">Mã này cố định, không chứa thông tin khách hay số tiền: khách phải đăng nhập và tự xác nhận trên điện thoại của mình. Nên dán ở nơi nhân viên nhìn thấy được.</div>
+      <button class="btn full" data-action="printQr">In mã QR</button>`);
+  } catch (e) { updateModal(`<div class="notice error">${esc(e.message)}</div>`); }
+};
+actions.printQr = () => { try { window.print(); } catch { toast('Trình duyệt không cho in. Hãy chụp màn hình mã QR.', 'error'); } };

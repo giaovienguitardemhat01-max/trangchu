@@ -80,6 +80,8 @@ function doRender() {
   const app = $('#app');
   const p = S.path;
   if (!S.me) {
+    // Quét mã QR của quán khi chưa đăng nhập: nhớ lại để đăng nhập xong mở trang tự thanh toán.
+    if (p === '/pay') { try { sessionStorage.setItem('lam_after_login', '/app/pay'); } catch { /* bỏ qua */ } setUrl('/login'); S.path = '/login'; return doRender(); }
     if (p !== '/login') {
       if (p !== '/') { setUrl('/'); S.path = '/'; }
       document.title = 'LAM COFFEE • Thẻ thành viên trả trước';
@@ -103,6 +105,12 @@ function doRender() {
     return;
   }
   const sec = section(p);
+  let intent = null;
+  try { intent = sessionStorage.getItem('lam_after_login'); } catch { /* bỏ qua */ }
+  if (p === '/pay' || (intent && (p === '/' || p === '/login' || p === '/onboarding'))) {
+    try { sessionStorage.removeItem('lam_after_login'); } catch { /* bỏ qua */ }
+    setUrl('/app/pay'); S.path = '/app/pay'; hooks.refresh(); return doRender();
+  }
   if (p === '/' || p === '/login' || p === '/onboarding' || !allowed(sec)) {
     const home = HOME[S.me.active_role] || '/app';
     setUrl(home); S.path = home;

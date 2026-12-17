@@ -62,7 +62,7 @@ Thử nhanh luồng quầy trên 1 máy tính: mở 2 cửa sổ (một cửa s�
 | `npm run migrate` | Áp dụng migration SQL trong `migrations/` |
 | `npm run seed` | Dữ liệu demo (bị chặn khi `NODE_ENV=production`) |
 | `npm run owner:bootstrap -- --phone 09xxxxxxxx --name "Tên"` | Gán chủ cửa hàng lần đầu (chạy trên máy chủ) |
-| `npm test` | 43 kiểm thử tích hợp trên PostgreSQL thật (DB `lam_coffee_test`, sẽ bị xóa sạch) |
+| `npm test` | 51 kiểm thử tích hợp trên PostgreSQL thật (DB `lam_coffee_test`, sẽ bị xóa sạch) |
 | `npm run test:e2e` | 12 kịch bản Playwright (DB `lam_coffee_e2e`, cổng 3100) |
 | `npm run lint` · `npm run typecheck` | ESLint · TypeScript |
 | `npm run build` · `npm start` | Build ra `dist/` và chạy production |
@@ -89,6 +89,12 @@ Kiểm thử dùng `TEST_DATABASE_URL` / `E2E_DATABASE_URL` (mặc định `post
 - Khi quầy xác nhận nạp, hệ thống ghi 2 giao dịch trong cùng một lần: **Nạp tiền** (tiền thật) và **Tặng khi nạp** (khuyến mãi, làm tròn xuống tới đồng). Bấm lặp/thử lại không tặng hai lần.
 - Báo cáo đối soát: đầu kỳ + nạp + **tặng** − trừ + hoàn = cuối kỳ. Đối chiếu két tiền chỉ dùng cột Nạp tiền mặt / chuyển khoản (tiền tặng không có tiền mặt tương ứng).
 - Giới hạn MVP: tiền tặng và tiền nạp gộp chung một số dư (không tách thứ tự tiêu). Nếu sau này cần hoàn tiền mặt hoặc hết hạn riêng tiền tặng, phải tách số dư khuyến mãi.
+
+### Mã QR của quán — khách tự quét, tự thanh toán
+- Chủ quán: **Cài đặt → Xem / in mã QR của quán** (in dán ở quầy/bàn). Mã cố định trỏ tới `PUBLIC_URL/pay`, không chứa thông tin khách hay số tiền.
+- Khách quét bằng camera → (đăng nhập nếu chưa) → nhập số tiền hóa đơn → **Thanh toán** → tiền trừ ngay từ thẻ của chính khách. Màn **"Đã thanh toán"** có đồng hồ chạy từng giây để nhân viên phân biệt với ảnh chụp.
+- Quầy: mục **"Khách vừa tự thanh toán"** ở màn Thanh toán, tự cập nhật mỗi 5 giây. Báo cáo gom riêng nhóm "Khách tự thanh toán (QR quán)". Khách nhập nhầm: chủ quán hoàn tiền như giao dịch thường.
+- Chủ quán bật/tắt và đặt hạn mức mỗi lần trong **Cài đặt**. Không trừ hai lần khi bấm lặp/mất mạng (idempotency key).
 
 ### OTP SMS (tuỳ chọn, mặc định tắt)
 Bật bằng `LOGIN_OTP=true` nếu muốn thêm đăng nhập bằng mã SMS.

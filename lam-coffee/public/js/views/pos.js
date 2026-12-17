@@ -13,6 +13,7 @@ export function posTitle() {
 
 export async function loadPos(path) {
   const p = P();
+  if (path === '/pos' && S.me.store?.self_pay_enabled) { try { p.selfPays = (await get('/api/pos/self-payments')).items; } catch { /* bỏ qua */ } startSelfPayPoll(); }
   if (path === '/pos/history') p.history = await get(`/api/pos/history?page=${p.histPage}${p.histKind ? '&kind=' + p.histKind : ''}`);
   if ((path === '/pos' || path === '/pos/lookup') && p.checkout && !p.receipt) {
     try { p.checkout = await get('/api/pos/checkouts/' + p.checkout.checkout_id); } catch { p.checkout = null; }
@@ -117,7 +118,7 @@ export function posView() {
       <p class="sub section">Không dùng chung tài khoản nhân viên. Đăng xuất khi hết ca.</p><button class="btn alt full section" data-action="changePw">Đổi mật khẩu</button><button class="btn ghost full section" data-action="logout">Đăng xuất</button></div></div>`;
   }
   const isLookup = S.path === '/pos/lookup';
-  return `<div class="grid${p.checkout || p.receipt ? ' hasco' : ''}">${identifyPanel(isLookup)}${txPanel(isLookup)}</div>`;
+  return `<div class="grid${p.checkout || p.receipt ? ' hasco' : ''}">${identifyPanel(isLookup)}${txPanel(isLookup)}</div>${selfPayPanel()}`;
 }
 
 export const PERM_LABEL = { 'pos.debit': 'Thanh toán (trừ tiền)', 'pos.topup': 'Nạp tiền', 'pos.lookup': 'Tra cứu thẻ', 'pos.member_create': 'Tạo thẻ khách mới', 'pos.history_all': 'Xem mọi giao dịch' };
@@ -319,3 +320,31 @@ forms.newMemberPos = async (f) => {
     } catch (e) { toast(e.message, 'error'); }
   });
 };
+
+// ---------- Khách tự thanh toán bằng mã QR quán: quầy theo dõi để đối chiếu ----------
+function selfPayPanel() {
+  const items = P().selfPays;
+  if (!S.me.store?.self_pay_enabled || !items) return '';
+  return `<div class="panel section" id="selfpays"><div class="headrow"><div><h2>Khách vừa tự thanh toán</h2><p class="sub">Khách quét mã QR của quán. Đối chiếu số tiền với màn hình "Đã thanh toán" của khách (đồng hồ phải đang chạy).</p></div><span class="chip">Tự cập nhật</span></div>
+    ${items.length ? items.map((t) => `<div class="lineitem ${t.fresh ? 'freshpay' : ''}"><div class="tx"><span class="txicon" aria-hidden="true">${icon('store', 18)}</span><div><b>${esc(t.customer_name)}</b> <small>${esc(t.phone_masked || '')} · ${esc(t.card_code || '')}</small><br><small>${dt(t.created_at)} · ${esc(t.code)}${t.note ? ' · ' + esc(String(t.note).replace(/^Khách tự thanh toán( · )?/, '')) : ''}</small></div></div>
+      <div style="text-align:right"><b class="minus number">−${money(t.amount)}</b>${t.refunded ? '<br><span class="chip warn">Đã hoàn</span>' : ''}</div></div>`).join('') : '<div class="empty">Chưa có khách tự thanh toán trong 12 giờ qua.</div>'}</div>`;
+}
+let spTimer;
+function startSelfPayPoll() {
+  clearInterval(spTimer);
+  spTimer = setInterval(async () => {
+    if (S.path !== '/pos' || document.visibilityState !== 'visible' || !navigator.onLine) return;
+    try {
+      const items = (await get('/api/pos/self-payments')).items;
+      const p = P(), old = new Set((p.selfPays || []).map((x) => x.id));
+      const fresh = items.filter((x) => !old.has(x.id));
+      if (!fresh.length && items.length === (p.selfPays || []).length) return;
+      items.forEach((x) => { x.fresh = fresh.some((f) => f.id === x.id); });
+      p.selfPays = items;
+      const box = document.getElementById('selfpays');
+      if (box) box.outerHTML = selfPayPanel();
+      if (fresh[0] && old.size) toast(`${fresh[0].customer_name} vừa tự thanh toán ${money(fresh[0].amount)}`);
+    } catch { /* thử lại lần sau */ }
+  }, 5000);
+  cleanups.add(() => clearInterval(spTimer));
+}

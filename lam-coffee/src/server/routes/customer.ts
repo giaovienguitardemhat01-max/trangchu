@@ -3,6 +3,7 @@ import type { Ctx } from '../context.js';
 import { AppError } from '../errors.js';
 import { cancelTopupRequest, completeOnboarding, createTopupRequest, getMe, getWallet, myTransactions } from '../services/customer.js';
 import { issueQr, qrStatus } from '../services/qr.js';
+import { selfPay } from '../services/selfpay.js';
 import { body, need, query } from './util.js';
 
 export function registerCustomerRoutes(app: FastifyInstance, ctx: Ctx) {
@@ -19,6 +20,10 @@ export function registerCustomerRoutes(app: FastifyInstance, ctx: Ctx) {
     return { id: r.id, payload: r.payload, svg: r.svg, short_code: r.short_code, card_code: r.card_code, expires_at: r.expires_at, ttl: r.ttl };
   });
   app.get('/api/me/card/qr/:id', async (req) => qrStatus(ctx, need(req).userId, (req.params as { id: string }).id));
+  app.post('/api/me/pay', async (req, reply) => {
+    const r = await selfPay(ctx, need(req), req.headers['idempotency-key'], body(req));
+    return reply.status(r.replayed ? 200 : 201).send(r);
+  });
   app.post('/api/me/topup-requests', async (req) => createTopupRequest(ctx, need(req), body(req)));
   app.post('/api/me/topup-requests/:id/cancel', async (req) => {
     const id = (req.params as { id: string }).id;

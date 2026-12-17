@@ -66,7 +66,7 @@ async function getQrPayload() { return p.evaluate(() => window.__lamDemoLastQr);
   await step('Quầy: xác nhận thanh toán → biên nhận', async () => { await p.click('#confirmBtn'); await p.click('#commitBtn', T); return await txt('[data-testid=receipt]'); });
   await step('Quầy: không dùng lại phiên quét đã thanh toán', async () => { await p.click('[data-action=nextTx]'); await p.waitForSelector('#camBtn', T); });
   await step('Quầy: tra mã thẻ không có mã 6 số → chỉ nạp, không trừ', async () => {
-    const code = await p.evaluate(() => JSON.parse(localStorage.getItem('lam-demo-v3')).cards.find((c) => c.status === 'active' && c.code).code);
+    const code = await p.evaluate(() => JSON.parse(localStorage.getItem('lam-demo-v4')).cards.find((c) => c.status === 'active' && c.code).code);
     await p.fill('#lookup', code); await p.click('form[data-form=lookup] button[type=submit]'); await p.waitForSelector('.summary', T);
     const tabs = await p.locator('[data-action=posMode]').count();
     if (await p.locator('[data-action=posMode][data-mode=DEBIT]').count()) { await p.click('[data-action=posMode][data-mode=DEBIT]'); await p.fill('#amount', '10000'); const d = await p.isDisabled('#confirmBtn'); if (!d) throw new Error('trừ được khi chưa xác minh'); }
@@ -74,7 +74,7 @@ async function getQrPayload() { return p.evaluate(() => window.__lamDemoLastQr);
   });
   await step('Quầy: nạp tiền khớp yêu cầu nạp 200k của khách (+20% tặng)', async () => {
     await p.click('[data-action=clearCheckout]');
-    const code = await p.evaluate(() => { const d = JSON.parse(localStorage.getItem('lam-demo-v3')); const u = d.users.find((x) => x.phone === '+84901230128'); const w = d.wallets.find((x) => x.userId === u.id); return d.cards.find((c) => c.walletId === w.id && c.status === 'active').code; });
+    const code = await p.evaluate(() => { const d = JSON.parse(localStorage.getItem('lam-demo-v4')); const u = d.users.find((x) => x.phone === '+84901230128'); const w = d.wallets.find((x) => x.userId === u.id); return d.cards.find((c) => c.walletId === w.id && c.status === 'active').code; });
     await p.fill('#lookup', code); await p.click('form[data-form=lookup] button[type=submit]'); await p.waitForSelector('.summary', T);
     await p.click('[data-action=posMode][data-mode=TOPUP]'); await p.click('[data-action=useRequest]', T);
     const info = await txt('#amountInfo'); await p.click('#confirmBtn'); await p.click('#commitBtn', T); return info + ' → ' + await txt('[data-testid=receipt]');
@@ -92,7 +92,7 @@ async function getQrPayload() { return p.evaluate(() => window.__lamDemoLastQr);
   });
   await step('Quầy: tạo thẻ trùng SĐT bị chặn', async () => { await p.click('[data-action=nextTx]'); await p.click('[data-action=newMemberPos]'); await p.fill('#pmname', 'Trùng'); await p.fill('#pmphone', '0977000123'); await p.click('form[data-form=newMemberPos] button[type=submit]'); await toastHas('đã có thẻ'); await p.keyboard.press('Escape'); });
   await step('Quầy: thẻ khóa không giao dịch được', async () => {
-    const code = await p.evaluate(() => JSON.parse(localStorage.getItem('lam-demo-v3')).cards.find((c) => c.status === 'locked').code);
+    const code = await p.evaluate(() => JSON.parse(localStorage.getItem('lam-demo-v4')).cards.find((c) => c.status === 'locked').code);
     await p.fill('#lookup', code); await p.click('form[data-form=lookup] button[type=submit]'); await p.waitForSelector('.summary', T); const d = await p.isDisabled('#confirmBtn'); if (!d) throw new Error('vẫn bấm được'); return await txt('#amountInfo');
   });
   await step('Quầy: lịch sử giao dịch + chi tiết', async () => { await nav('/pos/history'); const c = await p.locator('tr.clickable').count(); await p.click('tr.clickable'); const t = await txt('#modal-title'); await p.keyboard.press('Escape'); return `${c} dòng, ${t}`; });
@@ -133,7 +133,7 @@ async function getQrPayload() { return p.evaluate(() => window.__lamDemoLastQr);
   await step('Chủ: mời nhân viên mới', async () => { await p.click('[data-action=invite]'); await p.fill('#iv', '0933999888'); await p.fill('#ivn', 'NV Ca Tối'); await p.click('form[data-form=invite] button[type=submit]'); await toastHas('lời mời'); });
   await step('Chủ: sửa quyền + thu hồi quyền nhân viên quầy', async () => { await p.locator('[data-action=editStaff]').first().click(); await p.click('[data-action=revokeStaff]', T); await toastHas('thu hồi'); await p.waitForTimeout(600); await p.locator('.lineitem', { hasText: 'Quản lý quầy' }).locator('.chip.bad', { hasText: 'Đã thu hồi' }).waitFor(T); return 'Quản lý quầy → Đã thu hồi'; });
   await step('Chủ: nhật ký hệ thống', async () => (await p.locator('.panel:has-text("Nhật ký hệ thống") tbody tr').count()) + ' dòng');
-  await step('Chủ: đăng xuất → Trang chủ hiện ưu đãi 25%', async () => { await logout(); await p.getByText('Tặng 25% mỗi lần nạp').waitFor({ timeout: 10000 }).catch(async () => { throw new Error('Trang chủ hiện: ' + await txt('.lpromo b') + ' · cấu hình lưu: ' + await p.evaluate(() => JSON.parse(localStorage.getItem('lam-demo-v3')).store.settings.bonus_percent)); }); });
+  await step('Chủ: đăng xuất → Trang chủ hiện ưu đãi 25%', async () => { await logout(); await p.getByText('Tặng 25% mỗi lần nạp').waitFor({ timeout: 10000 }).catch(async () => { throw new Error('Trang chủ hiện: ' + await txt('.lpromo b') + ' · cấu hình lưu: ' + await p.evaluate(() => JSON.parse(localStorage.getItem('lam-demo-v4')).store.settings.bonus_percent)); }); });
 
   // ===== KIỂM TRA SAU THAY ĐỔI =====
   await step('Quầy bị thu hồi quyền: đăng nhập chỉ còn ví khách', async () => { await login('0901000002', 'Quay@2026'); return await txt('h1'); });

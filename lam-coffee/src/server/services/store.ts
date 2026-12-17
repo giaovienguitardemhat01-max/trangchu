@@ -7,9 +7,11 @@ export interface StoreSettings {
   support_phone: string | null;
   bonus_percent: number;         // % tặng thêm khi nạp (0 = tắt)
   bonus_min_topup: number | null; // mức nạp tối thiểu để được tặng (null = mọi mức)
+  self_pay_enabled: boolean;      // khách tự quét QR quán để tự trừ tiền
+  self_pay_max: number | null;    // hạn mức mỗi lần khách tự thanh toán (null = theo debit_max)
 }
 
-export const DEFAULT_SETTINGS: StoreSettings = { topup_min: null, topup_max: null, debit_max: null, support_phone: null, bonus_percent: 20, bonus_min_topup: null }; // 20% = chương trình khuyến mãi hiện tại
+export const DEFAULT_SETTINGS: StoreSettings = { topup_min: null, topup_max: null, debit_max: null, support_phone: null, bonus_percent: 20, bonus_min_topup: null, self_pay_enabled: true, self_pay_max: null }; // 20% = chương trình khuyến mãi hiện tại
 
 /** Tiền tặng (làm tròn xuống tới đồng). */
 export function bonusFor(s: StoreSettings, amount: number): number {

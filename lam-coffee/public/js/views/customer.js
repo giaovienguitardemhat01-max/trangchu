@@ -1,6 +1,6 @@
-import { S, render, actions, forms, changes, openModal, updateModal, closeModal, busy, field, cleanups, hooks, go } from '../core.js';
-import { get, post } from '../api.js';
-import { card, esc, icon, money, txlist, toast, dt, kindLabel, sign, methodLabel, pager, KINDS, bonusPct, bonusOf } from '../ui.js';
+import { S, render, actions, forms, changes, inputs, openModal, updateModal, closeModal, busy, field, cleanups, hooks, go } from '../core.js';
+import { get, post, newKey } from '../api.js';
+import { card, esc, icon, money, num, txlist, toast, dt, kindLabel, sign, methodLabel, pager, KINDS, bonusPct, bonusOf } from '../ui.js';
 import { sendOtp } from './auth.js';
 
 const D = () => (S.data.c ||= { wallet: null, tx: null, txKind: '', txPage: 1, qr: null });
@@ -8,7 +8,7 @@ const D = () => (S.data.c ||= { wallet: null, tx: null, txKind: '', txPage: 1, q
 export function customerTitle() {
   const p = S.path;
   if (p === '/app') return `Chào ${S.me.user.display_name}!`;
-  return { '/app/card': 'Thẻ thành viên của bạn', '/app/topup': 'Nạp tiền vào thẻ', '/app/history': 'Lịch sử giao dịch', '/app/profile': 'Tài khoản' }[p] || 'LAM COFFEE';
+  return { '/app/pay': 'Thanh toán tại LAM COFFEE', '/app/card': 'Thẻ thành viên của bạn', '/app/topup': 'Nạp tiền vào thẻ', '/app/history': 'Lịch sử giao dịch', '/app/profile': 'Tài khoản' }[p] || 'LAM COFFEE';
 }
 
 export async function loadCustomer(path) {
@@ -45,7 +45,7 @@ export function customerView() {
     const pend = w.pending_topups.length ? `<div class="notice warnbox">Bạn có ${w.pending_topups.length} yêu cầu nạp đang chờ quầy xác nhận (${w.pending_topups.map((x) => money(x.amount)).join(', ')}). Số dư chỉ tăng sau khi nhân viên xác nhận đã nhận tiền.</div>` : '';
     const promo = bonusPct(S.me.store) ? `<button class="promo" data-nav="/app/topup"><b>Tặng ${bonusPct(S.me.store)}% khi nạp</b><span>Nạp 100.000 đ nhận ${money(100000 + bonusOf(S.me.store, 100000))} vào thẻ${S.me.store.bonus_min_topup ? ` · áp dụng từ ${money(S.me.store.bonus_min_topup)}` : ''}</span></button>` : '';
     return `${lockedNote}${promo}<div class="grid"><div>${card(cardData, { topupBtn: true })}<div class="quick four">
-      <button data-nav="/app/card">${icon('qr')}Hiện mã QR</button><button data-nav="/app/topup">${icon('plus')}Nạp tiền</button><button data-nav="/app/history">${icon('history')}Lịch sử</button><button data-nav="/app/profile">${icon('card')}Thông tin thẻ</button></div>${pend}</div>
+      <button data-nav="/app/card">${icon('qr')}Hiện mã QR</button><button data-nav="/app/topup">${icon('plus')}Nạp tiền</button><button data-nav="/app/history">${icon('history')}Lịch sử</button>${S.me.store?.self_pay_enabled ? `<button data-nav="/app/pay">${icon('store')}Tự thanh toán</button>` : `<button data-nav="/app/profile">${icon('card')}Thông tin thẻ</button>`}</div>${pend}</div>
       <div class="panel"><div class="headrow"><h2>Thanh toán không tiền mặt</h2>${locked ? '<span class="chip bad">Thẻ khóa</span>' : '<span class="chip">Sẵn sàng</span>'}</div>
       <p class="muted">Khi gọi món, mở mã QR của thẻ để nhân viên quét. Bạn không cần đọc số điện thoại.</p>
       <button class="btn full section" data-nav="/app/card" ${locked ? 'disabled' : ''}>${icon('qr', 22)} Mở mã QR thanh toán</button>
@@ -74,6 +74,8 @@ export function customerView() {
       <div class="notice">Mã QR thay đổi mỗi ${d.qr?.ttl || 60} giây và chỉ dùng được một lần. Không chụp màn hình gửi người khác.</div></div>
       <div class="panel qrpanel" style="text-align:center"><span class="eyebrow">Mã thanh toán</span><h2>Đưa mã này cho nhân viên</h2>${qrPanel}</div></div>`;
   }
+
+  if (p === '/app/pay') return payView(w, locked, lockedNote);
 
   if (p === '/app/topup') {
     const presets = [100000, 200000, 500000, 1000000];
@@ -246,3 +248,81 @@ forms.linkVerify = async (f) => {
     } catch (e) { toast(e.message, 'error'); }
   });
 };
+
+// ---------- Tự thanh toán (khách quét mã QR của quán) ----------
+const PAY_PRESETS = [35000, 45000, 55000, 100000];
+const PY = () => (S.data.pay ||= { amount: '', note: '', key: null, done: null, err: '' });
+
+function payView(w, locked, lockedNote) {
+  const y = PY();
+  if (y.done) return paidView(y.done);
+  if (!S.me.store?.self_pay_enabled) return '<div class="panel"><h2>Tự thanh toán đang tắt</h2><p class="sub">Quán đang tạm tắt thanh toán bằng mã QR. Vui lòng mở <b>Thẻ QR</b> để nhân viên quét tại quầy.</p><button class="btn full section" data-nav="/app/card">Mở mã QR thẻ</button></div>';
+  if (locked) return lockedNote;
+  const n = /^\d+$/.test(y.amount) ? Number(y.amount) : 0;
+  const max = S.me.store.self_pay_max;
+  const msg = !n ? 'Nhập đúng số tiền trên hóa đơn.' : n > w.balance ? `Số dư không đủ (còn ${money(w.balance)}). Nạp thêm tại quầy.` : max && n > max ? `Mỗi lần tự thanh toán tối đa ${money(max)}. Vui lòng thanh toán tại quầy.` : `Số dư sau thanh toán: ${money(w.balance - n)}`;
+  const ok = n > 0 && n <= w.balance && !(max && n > max) && S.online;
+  return `<div class="grid"><div class="panel"><div class="headrow"><h2>Nhập số tiền hóa đơn</h2><span class="chip">${esc(S.me.store?.name || 'LAM COFFEE')}</span></div>
+    <div class="summary"><div><small>Thẻ</small><br><b class="cardcode">${esc(w.card.code)}</b></div><div style="text-align:right"><small>Số dư hiện tại</small><div class="money balance-good" style="font-size:24px">${money(w.balance)}</div></div></div>
+    <div class="field section"><label for="payAmount">Số tiền (VNĐ)</label><input id="payAmount" class="amountbig" inputmode="numeric" autocomplete="off" value="${y.amount ? num(y.amount) : ''}" placeholder="45.000" data-input="payAmount"></div>
+    <div class="quick four">${PAY_PRESETS.map((v) => `<button type="button" class="${String(v) === y.amount ? 'on' : ''}" data-action="payPreset" data-v="${v}">${num(v)}</button>`).join('')}</div>
+    <div class="field"><label for="payNote">Số bàn / ghi chú (tuỳ chọn)</label><input id="payNote" maxlength="80" value="${esc(y.note)}" data-input="payNote" placeholder="Bàn 5 · 2 bạc xỉu"></div>
+    <div class="notice ${ok || !n ? '' : 'error'}" id="payInfo">${esc(msg)}</div>
+    ${y.err ? `<div class="notice error" role="alert">${esc(y.err)}</div>` : ''}
+    <button class="btn full" id="payBtn" data-action="payConfirm" ${ok ? '' : 'disabled'}>${n ? 'Thanh toán ' + money(n) : 'Thanh toán'}</button></div>
+    <div class="panel"><h2>Cách tự thanh toán</h2><p class="sub">1. Gọi món, hỏi nhân viên số tiền hóa đơn.</p><p class="sub">2. Nhập đúng số tiền, bấm <b>Thanh toán</b>.</p><p class="sub">3. Đưa màn hình <b>"Đã thanh toán"</b> cho nhân viên xem (có đồng hồ đang chạy để xác nhận).</p>
+    <div class="notice">Tiền được trừ ngay từ thẻ của bạn. Nhập nhầm số tiền? Báo nhân viên để quán hoàn lại vào thẻ.</div></div></div>`;
+}
+
+function paidView(t) {
+  return `<div class="paid" role="status"><div class="paidtick">${icon('check', 46)}</div><div class="paidlbl">ĐÃ THANH TOÁN</div>
+    <div class="paidamt">${money(t.amount)}</div><div class="paidname">${esc(S.me.user.display_name)} · <span class="cardcode">${esc(t.card_code || '')}</span></div>
+    <div class="paidclock"><span class="livedot" aria-hidden="true"></span><span id="paidClock">${clockNow()}</span></div>
+    <div class="paidmeta">${esc(t.code)} · ${dt(t.created_at)}<br>Số dư còn ${money(t.balance_after)}</div>
+    <div class="paidhint">Đưa màn hình này cho nhân viên xem</div>
+    <button class="btn alt full section" data-action="payDone">Xong</button></div>`;
+}
+const clockNow = () => new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', second: '2-digit', day: '2-digit', month: '2-digit' }).format(new Date());
+function startPaidClock() {
+  const t = setInterval(() => { const el = document.getElementById('paidClock'); if (el) el.textContent = clockNow(); else clearInterval(t); }, 1000);
+  cleanups.add(() => clearInterval(t));
+}
+
+function refreshPayUI() {
+  const y = PY(), w = D().wallet;
+  const n = /^\d+$/.test(y.amount) ? Number(y.amount) : 0;
+  const max = S.me.store.self_pay_max;
+  const ok = n > 0 && w && n <= w.balance && !(max && n > max) && S.online;
+  const btn = document.getElementById('payBtn'), info = document.getElementById('payInfo');
+  if (btn) { btn.disabled = !ok; btn.textContent = n ? 'Thanh toán ' + money(n) : 'Thanh toán'; }
+  if (info && w) { info.textContent = !n ? 'Nhập đúng số tiền trên hóa đơn.' : n > w.balance ? `Số dư không đủ (còn ${money(w.balance)}). Nạp thêm tại quầy.` : max && n > max ? `Mỗi lần tự thanh toán tối đa ${money(max)}. Vui lòng thanh toán tại quầy.` : `Số dư sau thanh toán: ${money(w.balance - n)}`; info.classList.toggle('error', !!n && !ok); }
+}
+inputs.payAmount = (el) => { const y = PY(); y.amount = el.value.replace(/\D/g, '').replace(/^0+/, '').slice(0, 9); const shown = y.amount ? num(y.amount) : ''; if (el.value !== shown) el.value = shown; y.key = null; refreshPayUI(); };
+inputs.payNote = (el) => { PY().note = el.value; PY().key = null; };
+actions.payPreset = (el) => { const y = PY(); y.amount = el.dataset.v; y.key = null; render(); };
+actions.payConfirm = () => {
+  const y = PY(), w = D().wallet, n = Number(y.amount);
+  openModal('Xác nhận thanh toán', `<div class="lineitem"><span>Cửa hàng</span><b>${esc(S.me.store?.name || 'LAM COFFEE')}</b></div>
+    <div class="lineitem"><span>Số tiền</span><b style="font-size:22px">${money(n)}</b></div>
+    <div class="lineitem"><span>Số dư sau</span><b>${money(w.balance - n)}</b></div>${y.note ? `<div class="lineitem"><span>Ghi chú</span><b>${esc(y.note)}</b></div>` : ''}
+    <div class="notice">Kiểm tra đúng số tiền hóa đơn trước khi xác nhận.</div>
+    <div class="actions"><button class="btn ghost" data-action="closeModal" style="flex:1">Hủy</button><button class="btn" id="payCommit" data-action="payCommit" style="flex:2">Trừ ${money(n)} từ thẻ</button></div>`);
+};
+actions.payCommit = async (el) => {
+  const y = PY();
+  y.key ||= newKey(); // giữ nguyên key khi thử lại => không bao giờ trừ hai lần
+  await busy(el, async () => {
+    try {
+      const r = await post('/api/me/pay', { amount: Number(y.amount), note: y.note || undefined }, { 'Idempotency-Key': y.key }, 20000);
+      closeModal();
+      Object.assign(y, { done: r.receipt, amount: '', note: '', key: null, err: '' });
+      render(); startPaidClock(); hooks.refresh();
+    } catch (e) {
+      closeModal();
+      y.err = e.code === 'NETWORK_UNKNOWN' ? 'Mất kết nối, chưa rõ đã trừ tiền chưa. Bấm Thanh toán lại: hệ thống tự nhận ra và KHÔNG trừ hai lần.' : e.message;
+      if (e.code !== 'NETWORK_UNKNOWN') y.key = null;
+      render();
+    }
+  });
+};
+actions.payDone = () => { PY().done = null; go('/app'); };
