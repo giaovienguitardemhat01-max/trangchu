@@ -12,6 +12,9 @@ Môi trường: Linux container, Node 22, PostgreSQL 16, Chromium headless (Play
 | Production guard (`NODE_ENV=production`) | Từ chối khởi động với `OTP_PROVIDER=dev_console`; `/api/dev/otp` trả 404; HSTS + CSP bật; POST khác Origin bị chặn |
 | Quét camera thật qua `getUserMedia` (camera giả lập Chromium phát video chứa QR) | Đọc được mã, mở đúng thẻ, giải phóng stream sau khi quét. Chromium Linux không có BarcodeDetector nên đã kiểm tra nhánh **jsQR**; nhánh BarcodeDetector (Chrome Android) cần thử máy thật |
 
+## Rà soát toàn bộ tính năng (bản web demo)
+`e2e/demo-walkthrough.cjs`: 64 bước qua cả 3 vai trò (trang chủ, đăng nhập/quên mật khẩu, QR, nạp/trừ, khuyến mãi, tạo thẻ, khóa/thay thẻ, hoàn tiền, đối soát, cài đặt, phân quyền, thu hồi quyền, hạn mức). Kết quả: **64/64 đạt**, không lỗi JavaScript. Lỗi tìm thấy và đã sửa trong lần rà soát: dữ liệu tải nền về muộn ghi đè ô cài đặt đang sửa (lưu nhầm % tặng cũ); chế độ Nạp tiền bị nhảy về Trừ tiền sau khi quét; chủ quán khó tìm chức năng nạp tiền.
+
 ## Đối chiếu acceptance tests (DAC_TA §13)
 | ID | Kiểm thử | Ở đâu | Kết quả |
 |---|---|---|---|

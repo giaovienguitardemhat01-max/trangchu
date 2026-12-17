@@ -1,4 +1,4 @@
-import { S, setRender, render, go, actions, runCleanups, closeModal, hooks, setUrl } from './core.js';
+import { S, setRender, render, go, actions, runCleanups, closeModal, hooks, setUrl, restoreDirty } from './core.js';
 import { get, post, setCsrf, ApiError } from './api.js';
 import { $, esc, brand, icon, initials, toast } from './ui.js';
 import { loginView, onboardingView, passwordChangeView } from './views/auth.js';
@@ -113,6 +113,7 @@ function doRender() {
   const focusId = document.activeElement?.id;
   app.innerHTML = banners() + shell(sec, view());
   labelTables(app);
+  restoreDirty(app);
   if (focusId && focusId !== 'main') document.getElementById(focusId)?.focus?.();
 }
 setRender(doRender);

@@ -122,11 +122,19 @@ export function posView() {
 export const PERM_LABEL = { 'pos.debit': 'Thanh toán (trừ tiền)', 'pos.topup': 'Nạp tiền', 'pos.lookup': 'Tra cứu thẻ', 'pos.member_create': 'Tạo thẻ khách mới', 'pos.history_all': 'Xem mọi giao dịch' };
 
 // ---------- Nhận diện ----------
+/** Mở sẵn phiên quầy cho thẻ (dùng khi chủ quán bấm "Nạp tiền vào thẻ này" từ chi tiết thành viên). */
+export function presetCheckout(c, mode) {
+  const p = P();
+  Object.assign(p, { checkout: c, amount: '', ref: '', note: '', topupRequestId: null, receipt: null, camError: '', mode: mode || (c.debit_allowed ? 'DEBIT' : 'TOPUP') });
+}
+export function presetMode(mode) { const p = P(); Object.assign(p, { checkout: null, receipt: null, amount: '', mode }); }
+
 function setCheckout(c) {
   const p = P();
   Object.assign(p, { checkout: c, amount: '', ref: '', note: '', topupRequestId: null, receipt: null, camError: '' });
+  // Giữ chế độ đang chọn (vd. chủ quán bấm "Nạp tiền cho khách"); chưa xác minh khách thì chỉ nạp được.
   if (!c.debit_allowed && can('pos.topup')) p.mode = 'TOPUP';
-  else if (can('pos.debit')) p.mode = 'DEBIT';
+  else if (!can(p.mode === 'TOPUP' ? 'pos.topup' : 'pos.debit')) p.mode = can('pos.debit') ? 'DEBIT' : 'TOPUP';
   render();
   startCheckoutTimer();
   if (S.path === '/pos') document.getElementById('amount')?.focus();

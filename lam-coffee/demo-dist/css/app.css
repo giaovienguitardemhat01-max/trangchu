@@ -195,3 +195,6 @@ button,input,select,textarea{font-family:inherit}
 .promo-note{background:#fbeedd;color:#5a3418}
 .quick button .getx{display:block;font-size:10px;font-weight:700;color:#32633b;margin-top:3px}
 @media(max-width:760px){.lpromogrid{grid-template-columns:1fr}}
+
+.ownerquick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:16px}
+@media(max-width:760px){.ownerquick{grid-template-columns:1fr 1fr}.ownerquick .btn.ghost{grid-column:1/-1}}

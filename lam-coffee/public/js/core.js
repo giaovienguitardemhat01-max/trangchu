@@ -15,6 +15,14 @@ export const forms = {};    // data-form (submit)
 export const inputs = {};   // data-input (input)
 export const changes = {};  // data-change (change)
 export const cleanups = new Set(); // dọn khi rời màn hình (camera, timer)
+/** Ô nhập (trong form) người dùng đang gõ dở: giữ lại khi trang tự vẽ lại do tải dữ liệu nền. */
+export const dirty = new Map();
+export function restoreDirty(root = document) {
+  for (const [id, v] of dirty) {
+    const el = root.querySelector('#' + CSS.escape(id));
+    if (el && el.closest('form[data-form]') && el.value !== v) el.value = v;
+  }
+}
 
 /** Hàm do main.js gắn vào để tránh import vòng. */
 export const hooks = { refresh: async () => {}, loadMe: async () => {}, switchRole: async () => {} };
@@ -37,6 +45,7 @@ export function go(path, { replace = false } = {}) {
   if (path === S.path && !replace) { hooks.refresh(); return; }
   runCleanups();
   closeModal();
+  dirty.clear();
   setUrl(path, replace);
   S.path = path;
   window.scrollTo(0, 0);
@@ -100,13 +109,19 @@ document.addEventListener('click', (e) => {
 });
 document.addEventListener('submit', (e) => {
   const f = e.target.closest('form[data-form]');
+  // Đã gửi: giá trị trong form giờ là của máy chủ, không giữ bản gõ dở nữa.
+  if (f) for (const el of f.elements) if (el.id) dirty.delete(el.id);
   if (f && forms[f.dataset.form]) { e.preventDefault(); forms[f.dataset.form](f, e); }
 });
 document.addEventListener('input', (e) => {
+  const t = e.target;
+  if (t.id && t.closest?.('form[data-form]') && t.type !== 'password' && t.type !== 'hidden') dirty.set(t.id, t.value);
   const i = e.target.closest('[data-input]');
   if (i && inputs[i.dataset.input]) inputs[i.dataset.input](i, e);
 });
 document.addEventListener('change', (e) => {
+  const t = e.target;
+  if (t.id && t.closest?.('form[data-form]') && t.tagName === 'SELECT') dirty.set(t.id, t.value);
   const i = e.target.closest('[data-change]');
   if (i && changes[i.dataset.change]) changes[i.dataset.change](i, e);
 });

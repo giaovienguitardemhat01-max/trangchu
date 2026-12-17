@@ -1,7 +1,8 @@
 import { S, render, actions, forms, changes, openModal, updateModal, closeModal, busy, field, hooks } from '../core.js';
 import { get, post, patch, newKey } from '../api.js';
 import { esc, icon, money, num, toast, dt, dshort, kindLabel, methodLabel, statusChip, txlist, metric, pager, today, KINDS } from '../ui.js';
-import { PERM_LABEL } from './pos.js';
+import { PERM_LABEL, presetCheckout, presetMode } from './pos.js';
+import { go } from '../core.js';
 
 const O = () => (S.data.o ||= { range: 'today', from: '', to: '', dash: null, members: null, mq: '', mstatus: '', mpage: 1, tx: null, tkind: '', tcard: '', tpage: 1, trange: 'month', rec: null, rrange: 'today', staff: null, settings: null, audit: null });
 
@@ -11,16 +12,22 @@ export function ownerTitle() {
 
 const rangeQs = (r, from, to) => (r === 'custom' && from && to ? `from=${from}&to=${to}` : `range=${r}`);
 
+let loadToken = 0;
+/** Tải dữ liệu màn chủ quán. Chỉ nhận kết quả của lần tải MỚI NHẤT (lần cũ về muộn không được ghi đè). */
 export async function loadOwner(path) {
+  const my = ++loadToken;
   const o = O();
-  if (path === '/admin') { const [d, pr] = await Promise.all([get('/api/admin/dashboard?' + rangeQs(o.range, o.from, o.to)), get('/api/admin/password-resets')]); o.dash = d; o.resets = pr.items; }
-  if (path === '/admin/members') o.members = await get(`/api/admin/members?page=${o.mpage}&q=${encodeURIComponent(o.mq)}&status=${o.mstatus}`);
-  if (path === '/admin/transactions') o.tx = await get(`/api/admin/transactions?${rangeQs(o.trange, o.from, o.to)}&page=${o.tpage}&kind=${o.tkind}&card=${encodeURIComponent(o.tcard)}`);
-  if (path === '/admin/reports') o.rec = await get('/api/admin/reports/reconciliation?' + rangeQs(o.rrange, o.from, o.to));
+  const q = (u) => get(u);
+  let patch = {};
+  if (path === '/admin') { const [d, pr] = await Promise.all([q('/api/admin/dashboard?' + rangeQs(o.range, o.from, o.to)), q('/api/admin/password-resets')]); patch = { dash: d, resets: pr.items }; }
+  if (path === '/admin/members') patch = { members: await q(`/api/admin/members?page=${o.mpage}&q=${encodeURIComponent(o.mq)}&status=${o.mstatus}`) };
+  if (path === '/admin/transactions') patch = { tx: await q(`/api/admin/transactions?${rangeQs(o.trange, o.from, o.to)}&page=${o.tpage}&kind=${o.tkind}&card=${encodeURIComponent(o.tcard)}`) };
+  if (path === '/admin/reports') patch = { rec: await q('/api/admin/reports/reconciliation?' + rangeQs(o.rrange, o.from, o.to)) };
   if (path === '/admin/settings') {
-    const [st, se, au, pr] = await Promise.all([get('/api/admin/staff'), get('/api/admin/settings'), get('/api/admin/audit'), get('/api/admin/password-resets')]);
-    Object.assign(o, { staff: st, settings: se, audit: au, resets: pr.items });
+    const [st, se, au, pr] = await Promise.all([q('/api/admin/staff'), q('/api/admin/settings'), q('/api/admin/audit'), q('/api/admin/password-resets')]);
+    patch = { staff: st, settings: se, audit: au, resets: pr.items };
   }
+  if (my === loadToken) Object.assign(o, patch);
 }
 
 const loading = '<div class="mainload"><div class="spinner" role="status" aria-label="Đang tải"></div></div>';
@@ -51,7 +58,8 @@ export function ownerView() {
   if (p === '/admin') {
     const d = o.dash;
     if (!d) return loading;
-    return `${o.resets?.length ? `<div class="notice warnbox" role="status"><b>${o.resets.length} yêu cầu đặt lại mật khẩu</b> đang chờ. <button class="link" data-nav="/admin/settings">Xem và xử lý</button></div>` : ''}<div class="headrow">${rangePicker(o.range, 'dashRange')}</div>${kpis(d.kpi)}
+    const quickPos = `<div class="ownerquick"><button class="btn" data-action="ownerPos" data-mode="TOPUP">${icon('plus', 20)} Nạp tiền cho khách</button><button class="btn alt" data-action="ownerPos" data-mode="DEBIT">${icon('qr', 20)} Thanh toán (trừ tiền)</button><button class="btn ghost" data-action="ownerNewMember">+ Tạo thẻ khách</button></div>`;
+    return `${quickPos}${o.resets?.length ? `<div class="notice warnbox" role="status"><b>${o.resets.length} yêu cầu đặt lại mật khẩu</b> đang chờ. <button class="link" data-nav="/admin/settings">Xem và xử lý</button></div>` : ''}<div class="headrow">${rangePicker(o.range, 'dashRange')}</div>${kpis(d.kpi)}
       <div class="grid section"><div class="panel"><div class="headrow"><h2>Hoạt động thẻ</h2><span class="chip">${dshort(d.range.from)} – ${dshort(d.range.to)}</span></div>${chart(d.series)}<p class="sub">Số liệu thật từ sổ giao dịch. Tiền nạp là tiền nhận trước, không cộng trùng với giá trị hàng đã bán.</p></div>
       <div class="panel"><div class="headrow"><h2>Quản trị nhanh</h2></div><div class="menulist">
         <button data-nav="/admin/members">${icon('users')}<span><b>Quản lý thành viên</b><br><small>Tạo thẻ, khóa/mở thẻ, xem số dư</small></span><span class="chev">${icon('chev')}</span></button>
@@ -182,6 +190,7 @@ async function openMember(id) {
       ${m.status_reason ? `<div class="lineitem"><span>Lý do trạng thái</span><b>${esc(m.status_reason)}</b></div>` : ''}
       ${m.replaced_cards.length ? `<div class="lineitem"><span>Mã thẻ cũ</span><b>${m.replaced_cards.map((c) => esc(c.public_code)).join(', ')}</b></div>` : ''}
       <div class="actions section"><button class="btn ${m.status === 'active' ? 'danger' : 'alt'}" data-action="lockCard" data-id="${esc(m.card_id)}" data-to="${m.status === 'active' ? 'locked' : 'active'}">${m.status === 'active' ? 'Khóa thẻ' : 'Mở khóa thẻ'}</button><button class="btn ghost" data-action="replaceCard" data-id="${esc(m.card_id)}">Thay mã thẻ</button><button class="btn ghost" data-action="resetMemberPw" data-id="${esc(m.card_id)}">Đặt lại mật khẩu</button></div>
+      ${m.status === 'active' ? `<button class="btn full section" data-action="ownerTopupCard" data-code="${esc(m.card_code)}">${icon('plus', 20)} Nạp tiền vào thẻ này</button>` : '<div class="notice error section">Thẻ đang khóa: mở khóa trước khi nạp tiền.</div>'}
       <h3 class="section">Lịch sử giao dịch</h3>${txlist(m.transactions, { empty: 'Chưa có giao dịch.' })}`);
   } catch (e) { updateModal(`<div class="notice error">${esc(e.message)}</div>`); }
 }
@@ -281,7 +290,7 @@ actions.revokeStaff = async (el) => {
 forms.settings = async (f) => {
   const v = (n) => field(f, n).replace(/[.\s,đ]/g, '');
   await busy(f.querySelector('button'), async () => {
-    try { await patch('/api/admin/settings', { name: field(f, 'name'), support_phone: field(f, 'support_phone'), topup_min: v('topup_min') || null, topup_max: v('topup_max') || null, debit_max: v('debit_max') || null, bonus_percent: v('bonus_percent') || 0, bonus_min_topup: v('bonus_min_topup') || null }); toast('Đã lưu cài đặt.'); await hooks.loadMe(); await hooks.refresh(); }
+    try { const saved = await patch('/api/admin/settings', { name: field(f, 'name'), support_phone: field(f, 'support_phone'), topup_min: v('topup_min') || null, topup_max: v('topup_max') || null, debit_max: v('debit_max') || null, bonus_percent: v('bonus_percent') || 0, bonus_min_topup: v('bonus_min_topup') || null }); loadToken++; O().settings = saved; render(); toast('Đã lưu cài đặt.'); await hooks.loadMe(); await hooks.refresh(); }
     catch (e) { toast(e.message, 'error'); }
   });
 };
@@ -303,5 +312,20 @@ actions.confirmResetMemberPw = async (el) => {
   await busy(el, async () => {
     try { await post(`/api/admin/members/${el.dataset.id}/reset-password`); closeModal(); toast('Đã đặt lại mật khẩu về số điện thoại.'); }
     catch (e) { toast(e.message, 'error'); }
+  });
+};
+
+// ---------- Chủ quán dùng chức năng quầy ----------
+actions.ownerPos = (el) => { presetMode(el.dataset.mode); go('/pos'); };
+actions.ownerNewMember = () => { presetMode('TOPUP'); go('/pos'); setTimeout(() => actions.newMemberPos?.(), 50); };
+actions.ownerTopupCard = async (el) => {
+  await busy(el, async () => {
+    try {
+      // Chủ quán nhập mã thẻ từ danh sách: phiên tra cứu cho phép nạp; trừ tiền vẫn cần QR / mã 6 số của khách.
+      const c = await post('/api/pos/lookup', { card_code: el.dataset.code });
+      closeModal();
+      presetCheckout(c, 'TOPUP');
+      go('/pos');
+    } catch (e) { toast(e.message, 'error'); }
   });
 };
