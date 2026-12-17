@@ -13,7 +13,7 @@ await c.end();
 await migrate(url, () => undefined);
 const db = new pg.Pool({ connectionString: url });
 const s = await seed(db);
-await db.query(`UPDATE stores SET settings = settings || '{"bonus_percent": 0}'::jsonb`); // kịch bản E2E dùng số tròn
+await db.query(`UPDATE stores SET settings = settings || '{"bonus_percent": 0, "topup_min": null, "topup_presets": [100000, 200000, 500000], "tiers": [{"name": "Thành viên", "min_topup": 0, "extra_percent": 0}], "missions": [{"key": "first_purchase", "enabled": false, "reward": 10000}, {"key": "visits_week", "enabled": false, "target": 5, "reward": 20000}, {"key": "spend_month", "enabled": false, "target": 1000000, "reward": 50000}, {"key": "combo_month", "enabled": false, "target": 3, "min_items": 2, "reward": 30000}]}'::jsonb`); // kịch bản E2E dùng số tròn (tắt ưu đãi, cấp độ, nhiệm vụ)
 await db.end();
 console.log(JSON.stringify(s.cards));
 const cfg = loadConfig({ env: 'test', databaseUrl: url, port: 3100, publicUrl: 'http://localhost:3100', otpProvider: 'dev_console', google: { clientId: '', clientSecret: '', mode: 'dev_mock' } });

@@ -25,8 +25,8 @@ export async function setup(): Promise<TestEnv> {
   await resetDb();
   const db = new pg.Pool({ connectionString: TEST_DB });
   const s = await seed(db);
-  // Test nghiệp vụ cơ bản chạy khi tắt khuyến mãi; test khuyến mãi tự bật lại (test/bonus.test.ts).
-  await db.query(`UPDATE stores SET settings = settings || '{"bonus_percent": 0}'::jsonb`);
+  // Test nghiệp vụ cơ bản chạy khi tắt khuyến mãi, nạp tối thiểu, cấp độ và nhiệm vụ; test khuyến mãi tự bật lại (test/bonus.test.ts).
+  await db.query(`UPDATE stores SET settings = settings || '{"bonus_percent": 0, "topup_min": null, "tiers": [{"name": "Thành viên", "min_topup": 0, "extra_percent": 0}], "missions": [{"key": "first_purchase", "enabled": false, "reward": 10000}, {"key": "visits_week", "enabled": false, "target": 5, "reward": 20000}, {"key": "spend_month", "enabled": false, "target": 1000000, "reward": 50000}, {"key": "combo_month", "enabled": false, "target": 3, "min_items": 2, "reward": 30000}]}'::jsonb`);
   await db.end();
   const cfg = loadConfig({ env: 'test', databaseUrl: TEST_DB, otpProvider: 'dev_console', google: { clientId: '', clientSecret: '', mode: 'dev_mock' }, publicUrl: 'http://localhost:3000' });
   const { app, ctx } = await buildApp(cfg);

@@ -223,7 +223,7 @@ test.describe.serial('Luồng nghiệp vụ LAM COFFEE', () => {
     await p.click('[data-action=lockCard]');
     await p.fill('#lr', 'Mở lại sau kiểm thử');
     await p.click('form[data-form=lockCard] button');
-    await expect(p.locator('#modal-body .summary .chip')).toHaveText('Hoạt động');
+    await expect(p.locator('#modal-body .summary .chip:not(.tierchip)')).toHaveText('Hoạt động');
   });
 
   test('T18: không tràn ngang ở 360/390/430/768/1280px cho cả 3 vai trò', async ({ browser }) => {

@@ -41,7 +41,7 @@ function rangePicker(cur, changeName) {
 }
 
 function kpis(k) {
-  return `<div class="grid four">${metric('Tiền khách nạp', money(k.topup), k.bonus ? `Tặng thêm ${money(k.bonus)} (khuyến mãi). Không phải doanh thu` : 'Nạp đã xác nhận trong kỳ (không phải doanh thu)', 'coins', 't1')}${metric('Tiền sử dụng ròng', money(k.net_usage), `Trừ ${money(k.debit)} − hoàn ${money(k.refund)}`, 'card', 't2')}${metric('Số dư còn lại', money(k.total_balance), 'Nghĩa vụ trên toàn bộ thẻ (gồm thẻ khóa)', 'wallet', 't3')}${metric('Thành viên', num(k.members), `+${num(k.new_members)} mới trong kỳ`, 'users', 't4')}</div>`;
+  return `<div class="grid four">${metric('Tiền khách nạp', money(k.topup), k.bonus ? `Tặng thêm ${money(k.bonus)}${k.reward ? ` (gồm ${money(k.reward)} thưởng nhiệm vụ)` : ' (khuyến mãi)'}. Không phải doanh thu` : 'Nạp đã xác nhận trong kỳ (không phải doanh thu)', 'coins', 't1')}${metric('Tiền sử dụng ròng', money(k.net_usage), `Trừ ${money(k.debit)} − hoàn ${money(k.refund)}`, 'card', 't2')}${metric('Số dư còn lại', money(k.total_balance), 'Nghĩa vụ trên toàn bộ thẻ (gồm thẻ khóa)', 'wallet', 't3')}${metric('Thành viên', num(k.members), `+${num(k.new_members)} mới trong kỳ`, 'users', 't4')}</div>`;
 }
 
 function chart(series) {
@@ -138,6 +138,7 @@ export function ownerView() {
       <div class="field"><label for="sname">Tên cửa hàng</label><input id="sname" name="name" value="${esc(se.name)}" maxlength="60"></div>
       <div class="field"><label for="sphone">Hotline hỗ trợ</label><input id="sphone" name="support_phone" value="${esc(s.support_phone || '')}" maxlength="20" placeholder="Chưa thiết lập"></div>
       <div class="grid"><div class="field"><label for="tmin">Nạp tối thiểu (đ)</label><input id="tmin" name="topup_min" inputmode="numeric" value="${s.topup_min ?? ''}" placeholder="Chưa chốt"></div><div class="field"><label for="tmax">Nạp tối đa / lần (đ)</label><input id="tmax" name="topup_max" inputmode="numeric" value="${s.topup_max ?? ''}" placeholder="Chưa chốt"></div></div>
+      <div class="field"><label>Các nút nạp nhanh (đ) — quầy và khách bấm chọn nhanh</label><div class="grid four">${[0, 1, 2, 3].map((i) => `<input name="preset${i}" inputmode="numeric" aria-label="Mức nạp nhanh ${i + 1}" value="${s.topup_presets?.[i] ? num(s.topup_presets[i]) : ''}" placeholder="${i < 3 ? '' : 'Bỏ trống'}">`).join('')}</div></div>
       <div class="grid"><div class="field"><label for="bpct">Tặng khi nạp (%)</label><input id="bpct" name="bonus_percent" inputmode="numeric" value="${s.bonus_percent ?? 0}" placeholder="0 = tắt"></div><div class="field"><label for="bmin">Áp dụng từ mức nạp (đ)</label><input id="bmin" name="bonus_min_topup" inputmode="numeric" value="${s.bonus_min_topup ?? ''}" placeholder="Mọi mức"></div></div>
       <h3 class="section">Khách tự thanh toán bằng mã QR quán</h3>
       <label class="check"><input type="checkbox" name="self_pay_enabled" ${s.self_pay_enabled ? 'checked' : ''}> <span>Cho phép khách quét mã QR của quán để tự trừ tiền từ thẻ</span></label>
@@ -145,6 +146,7 @@ export function ownerView() {
       <button type="button" class="btn alt full" data-action="showStoreQr">${icon('qr', 18)} Xem / in mã QR của quán</button>
       <div class="field section"><label for="dmax">Trừ tối đa / giao dịch (đ)</label><input id="dmax" name="debit_max" inputmode="numeric" value="${s.debit_max ?? ''}" placeholder="Không giới hạn"></div>
       <button class="btn full" type="submit">Lưu cài đặt</button></form>
+      ${loyaltySettings(s)}
       <h3 class="section">Chính sách thẻ</h3><div class="lineitem"><span>Đơn vị tiền</span><b>VND</b></div><div class="lineitem"><span>Nạp tại quầy</span><span class="chip">Bật</span></div>
       <div class="lineitem"><span>Nạp online (cổng thanh toán)</span>${pol(se.policies.online_topup)}</div><div class="lineitem"><span>Ưu đãi tặng khi nạp</span>${s.bonus_percent ? `<span class="chip">Đang bật ${s.bonus_percent}%</span>` : '<span class="chip warn">Tắt</span>'}</div>
       <div class="lineitem"><span>Thời hạn số dư</span>${pol(se.policies.expiry)}</div><div class="lineitem"><span>Hoàn tiền mặt</span>${pol(se.policies.cash_refund)}</div>
@@ -194,8 +196,9 @@ async function openMember(id) {
   openModal('Chi tiết thành viên', loading, { wide: true });
   try {
     const m = await get('/api/admin/members/' + id);
-    updateModal(`<div class="summary"><div><b>${esc(m.display_name)}</b><br><small class="cardcode">${esc(m.card_code)}</small><br>${statusChip(m.status)}</div><div style="text-align:right"><small>Số dư</small><div class="money" style="font-size:24px">${money(m.balance)}</div></div></div>
+    updateModal(`<div class="summary"><div><b>${esc(m.display_name)}</b><br><small class="cardcode">${esc(m.card_code)}</small><br>${m.tier ? `<span class="chip tierchip lv${m.tier.level}">Hạng ${esc(m.tier.name)}</span> ` : ''}${statusChip(m.status)}</div><div style="text-align:right"><small>Số dư</small><div class="money" style="font-size:24px">${money(m.balance)}</div></div></div>
       <div class="lineitem"><span>Số điện thoại</span><b>${esc(m.phone_masked || '—')}${m.phone_masked && !m.phone_verified ? ' <small>(chờ khách xác minh)</small>' : ''}</b></div>
+      ${m.tier ? `<div class="lineitem"><span>Tổng đã nạp</span><b>${money(m.tier.total_topup)}${m.tier.next ? ` <small>(còn ${money(m.tier.next.remaining)} lên ${esc(m.tier.next.name)})</small>` : ''}</b></div>` : ''}
       <div class="lineitem"><span>Google</span><b>${esc(m.email_masked || '—')}</b></div><div class="lineitem"><span>Tham gia</span><b>${dt(m.joined_at)}</b></div>
       ${m.status_reason ? `<div class="lineitem"><span>Lý do trạng thái</span><b>${esc(m.status_reason)}</b></div>` : ''}
       ${m.replaced_cards.length ? `<div class="lineitem"><span>Mã thẻ cũ</span><b>${m.replaced_cards.map((c) => esc(c.public_code)).join(', ')}</b></div>` : ''}
@@ -300,7 +303,7 @@ actions.revokeStaff = async (el) => {
 forms.settings = async (f) => {
   const v = (n) => field(f, n).replace(/[.\s,đ]/g, '');
   await busy(f.querySelector('button'), async () => {
-    try { const saved = await patch('/api/admin/settings', { name: field(f, 'name'), support_phone: field(f, 'support_phone'), topup_min: v('topup_min') || null, topup_max: v('topup_max') || null, debit_max: v('debit_max') || null, bonus_percent: v('bonus_percent') || 0, bonus_min_topup: v('bonus_min_topup') || null, self_pay_enabled: f.elements.namedItem('self_pay_enabled').checked, self_pay_max: v('self_pay_max') || null }); loadToken++; O().settings = saved; render(); toast('Đã lưu cài đặt.'); await hooks.loadMe(); await hooks.refresh(); }
+    try { const saved = await patch('/api/admin/settings', { name: field(f, 'name'), support_phone: field(f, 'support_phone'), topup_min: v('topup_min') || null, topup_max: v('topup_max') || null, debit_max: v('debit_max') || null, bonus_percent: v('bonus_percent') || 0, bonus_min_topup: v('bonus_min_topup') || null, self_pay_enabled: f.elements.namedItem('self_pay_enabled').checked, self_pay_max: v('self_pay_max') || null, topup_presets: [0, 1, 2, 3].map((i) => v('preset' + i)).filter(Boolean) }); loadToken++; O().settings = saved; render(); toast('Đã lưu cài đặt.'); await hooks.loadMe(); await hooks.refresh(); }
     catch (e) { toast(e.message, 'error'); }
   });
 };
@@ -408,6 +411,31 @@ actions.menuDelete = (el) => {
 actions.menuDeleteYes = async (el) => {
   await busy(el, async () => {
     try { await del('/api/admin/menu/' + el.dataset.id); closeModal(); toast('Đã xóa món'); await reloadMenu(); }
+    catch (e) { toast(e.message, 'error'); }
+  });
+};
+
+// ---------- Cài đặt cấp độ thành viên & nhiệm vụ ----------
+function loyaltySettings(s) {
+  const ts = s.tiers || [];
+  const ms = s.missions || [];
+  const row = (t, i) => `<div class="tieredit"><div class="field"><label for="tn${i}">Tên hạng ${i + 1}</label><input id="tn${i}" name="tn${i}" maxlength="30" value="${esc(t?.name || '')}" placeholder="${i ? 'Bỏ trống = không dùng' : 'Thành viên'}"></div>
+    <div class="field"><label for="tm${i}">Tổng nạp từ (đ)</label><input id="tm${i}" name="tm${i}" inputmode="numeric" value="${t ? num(t.min_topup) : ''}" ${i === 0 ? 'readonly' : ''}></div>
+    <div class="field"><label for="tx${i}">Tặng thêm %</label><input id="tx${i}" name="tx${i}" inputmode="numeric" value="${t ? t.extra_percent : ''}"></div></div>`;
+  return `<form data-form="loyaltySettings" novalidate class="section"><h3>Cấp độ thành viên</h3><p class="sub">Hạng tính theo tổng tiền khách đã nạp (không tính tiền tặng). % tặng thêm cộng vào ưu đãi ${s.bonus_percent || 0}% chung.</p>
+    ${[0, 1, 2, 3, 4].map((i) => row(ts[i], i)).join('')}
+    <h3 class="section">Nhiệm vụ thưởng vào thẻ</h3><p class="sub">Hệ thống tự chấm sau mỗi lần khách thanh toán và cộng thưởng ngay. Mỗi nhiệm vụ thưởng một lần mỗi kỳ.</p>
+    ${ms.map((m) => `<div class="missedit"><label class="check"><input type="checkbox" name="me_${m.key}" ${m.enabled ? 'checked' : ''}> <span><b>${esc(m.title)}</b> · ${esc(m.period)}</span></label>
+      <div class="grid${m.key === 'combo_month' ? ' three' : ''}">${m.key === 'visits_week' ? `<div class="field"><label>Số lần ghé / tuần</label><input name="mt_${m.key}" inputmode="numeric" value="${m.target}"></div>` : ''}${m.key === 'spend_month' ? `<div class="field"><label>Chi tiêu / tháng (đ)</label><input name="mt_${m.key}" inputmode="numeric" value="${num(m.target)}"></div>` : ''}${m.key === 'combo_month' ? `<div class="field"><label>Số đơn / tháng</label><input name="mt_${m.key}" inputmode="numeric" value="${m.target}"></div><div class="field"><label>Mỗi đơn từ (món)</label><input name="mi_${m.key}" inputmode="numeric" value="${m.min_items}"></div>` : ''}
+      <div class="field"><label>Thưởng (đ)</label><input name="mr_${m.key}" inputmode="numeric" value="${num(m.reward)}"></div></div></div>`).join('')}
+    <button class="btn full" type="submit">Lưu cấp độ & nhiệm vụ</button></form>`;
+}
+forms.loyaltySettings = async (f) => {
+  const v = (n) => (f.elements.namedItem(n)?.value || '').replace(/[.\s,đ%]/g, '');
+  const tiers = [0, 1, 2, 3, 4].map((i) => ({ name: (f.elements.namedItem('tn' + i)?.value || '').trim(), min_topup: Number(v('tm' + i) || 0), extra_percent: Number(v('tx' + i) || 0) })).filter((t, i) => t.name || i === 0);
+  const missions = (O().settings?.settings?.missions || []).map((m) => ({ key: m.key, enabled: !!f.elements.namedItem('me_' + m.key)?.checked, reward: Number(v('mr_' + m.key)), ...(f.elements.namedItem('mt_' + m.key) ? { target: Number(v('mt_' + m.key)) } : {}), ...(f.elements.namedItem('mi_' + m.key) ? { min_items: Number(v('mi_' + m.key)) } : {}) }));
+  await busy(f.querySelector('button[type=submit]'), async () => {
+    try { const saved = await patch('/api/admin/settings', { tiers, missions }); loadToken++; O().settings = saved; render(); toast('Đã lưu cấp độ & nhiệm vụ.'); await hooks.loadMe(); }
     catch (e) { toast(e.message, 'error'); }
   });
 };

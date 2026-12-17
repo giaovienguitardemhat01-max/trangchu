@@ -1,6 +1,6 @@
 import { S, render, actions, forms, inputs, changes, openModal, updateModal, closeModal, busy, field, cleanups, hooks } from '../core.js';
 import { get, post, newKey, ApiError } from '../api.js';
-import { esc, icon, money, toast, dt, kindLabel, methodLabel, statusChip, pager, num, KINDS, bonusOf, bonusPct } from '../ui.js';
+import { esc, icon, money, toast, dt, kindLabel, methodLabel, statusChip, pager, num, KINDS, estimateBonus, topupPresets } from '../ui.js';
 import { startCamera, stopCamera } from '../camera.js';
 import { loadMenu, menuPicker, cartLines, cartTotal, cartOrder, clearCart, onCart, PICKER_OPTS } from '../menu.js';
 
@@ -49,7 +49,7 @@ function startCheckoutTimer() {
   cleanups.add(() => clearInterval(coTimer));
 }
 
-const PRESETS = { DEBIT: [35000, 45000, 55000], TOPUP: [100000, 200000, 500000] };
+const PRESETS = { DEBIT: [35000, 45000, 55000], get TOPUP() { return topupPresets(S.me.store).slice(0, 4); } };
 
 function evaluate() {
   const p = P(), c = p.checkout;
@@ -60,9 +60,11 @@ function evaluate() {
   if (p.mode === 'DEBIT' && !c.debit_allowed) return { ok: false, msg: 'Tra cứu bằng mã thẻ không có mã xác nhận: chỉ được nạp tiền. Để trừ tiền, quét QR hoặc nhập mã xác nhận 6 số trên màn hình khách.', bad: true };
   if (!(n > 0)) return { ok: false, msg: raw ? 'Số tiền phải là số nguyên dương (VNĐ).' : 'Nhập số tiền để kiểm tra số dư sau giao dịch.' };
   if (p.mode === 'DEBIT' && n > c.balance) return { ok: false, msg: `Số dư không đủ. Thiếu ${money(n - c.balance)}.`, bad: true };
-  const bonus = p.mode === 'TOPUP' ? bonusOf(S.me.store, n) : 0;
+  if (p.mode === 'TOPUP' && S.me.store?.topup_min && n < S.me.store.topup_min) return { ok: false, msg: `Nạp tối thiểu ${money(S.me.store.topup_min)}.`, bad: true };
+  const eb = p.mode === 'TOPUP' ? estimateBonus(S.me.store, n, c.tier?.total_topup || 0) : { amount: 0, pct: 0 };
+  const bonus = eb.amount;
   const after = c.balance + (p.mode === 'DEBIT' ? -n : n) + bonus;
-  return { ok: true, n, bonus, after, msg: bonus ? `Tặng thêm ${money(bonus)} (${bonusPct(S.me.store)}%). Số dư sau giao dịch: ${money(after)}` : `Số dư sau giao dịch: ${money(after)}` };
+  return { ok: true, n, bonus, after, msg: bonus ? `Tặng thêm ${money(bonus)} (${eb.pct}%). Số dư sau giao dịch: ${money(after)}` : `Số dư sau giao dịch: ${money(after)}` };
 }
 
 function identifyPanel(isLookup) {
@@ -80,13 +82,13 @@ function identifyPanel(isLookup) {
 }
 
 function cardSummary(c) {
-  return `<div class="summary"><div><b>${esc(c.customer.display_name)}</b><br><small class="cardcode">${esc(c.card.code)}</small>${c.customer.phone_masked ? `<br><small>${esc(c.customer.phone_masked)}</small>` : ''}<br>${statusChip(c.card.status)} ${c.debit_allowed ? '<span class="chip">Đã xác minh khách</span>' : '<span class="chip warn">Chưa xác minh</span>'}</div>
+  return `<div class="summary"><div><b>${esc(c.customer.display_name)}</b><br><small class="cardcode">${esc(c.card.code)}</small>${c.customer.phone_masked ? `<br><small>${esc(c.customer.phone_masked)}</small>` : ''}<br>${c.tier ? `<span class="chip tierchip lv${c.tier.level}">Hạng ${esc(c.tier.name)}</span> ` : ''}${statusChip(c.card.status)} ${c.debit_allowed ? '<span class="chip">Đã xác minh khách</span>' : '<span class="chip warn">Chưa xác minh</span>'}</div>
     <div style="text-align:right"><small>Số dư hiện tại</small><div class="money balance-good" style="font-size:24px" data-testid="pos-balance">${money(c.balance)}</div></div></div>
     <p class="sub" id="coLeft" aria-live="off"></p>`;
 }
 
 function receiptBox(r) {
-  return `<div class="receipt" role="status" data-testid="receipt"><span class="tick">${icon('check')}</span><div><b>${r.kind === 'DEBIT' ? 'Thanh toán thành công!' : 'Nạp tiền thành công!'}</b><br>${r.kind === 'DEBIT' ? 'Đã trừ' : 'Đã nạp'} <b>${money(r.amount)}</b> · ${esc(r.card_code)}${orderLinesHTML(r.items)}${r.bonus ? `<br>Tặng thêm <b>${money(r.bonus.amount)}</b> (khuyến mãi)` : ''}<br>Số dư mới: <b data-testid="receipt-balance">${money(r.bonus ? r.bonus.balance_after : r.balance_after)}</b><br><small>${esc(r.code)} · ${dt(r.created_at)}</small></div></div>
+  return `<div class="receipt" role="status" data-testid="receipt"><span class="tick">${icon('check')}</span><div><b>${r.kind === 'DEBIT' ? 'Thanh toán thành công!' : 'Nạp tiền thành công!'}</b><br>${r.kind === 'DEBIT' ? 'Đã trừ' : 'Đã nạp'} <b>${money(r.amount)}</b> · ${esc(r.card_code)}${orderLinesHTML(r.items)}${r.bonus ? `<br>Tặng thêm <b>${money(r.bonus.amount)}</b> (khuyến mãi)` : ''}${r.rewards?.length ? r.rewards.map((x) => `<br>🎉 ${esc(String(x.note).replace('Thưởng nhiệm vụ: ', 'Nhiệm vụ: '))} <b>+${money(x.amount)}</b>`).join('') : ''}<br>Số dư mới: <b data-testid="receipt-balance">${money(r.bonus ? r.bonus.balance_after : r.rewards?.length ? r.rewards[r.rewards.length - 1].balance_after : r.balance_after)}</b><br><small>${esc(r.code)} · ${dt(r.created_at)}</small></div></div>
     <button class="btn full section" data-action="nextTx">Giao dịch tiếp theo</button>`;
 }
 
@@ -232,7 +234,7 @@ function confirmBody(err) {
     <div class="lineitem"><span>Số dư trước</span><b>${money(preview.balance_before)}</b></div>
     ${preview.items?.length ? `<div class="lineitem"><span>Đơn món</span><b style="text-align:right;font-weight:600">${preview.items.map((l) => `${l.qty}× ${esc(l.name)}`).join('<br>')}</b></div>` : ''}
     <div class="lineitem"><span>${body.kind === 'DEBIT' ? 'Số tiền trừ' : 'Số tiền nạp'}</span><b style="font-size:20px">${money(body.amount)}</b></div>
-    ${preview.bonus ? `<div class="lineitem"><span>Tặng khi nạp (khuyến mãi)</span><b class="plus">+${money(preview.bonus)}</b></div>` : ''}
+    ${preview.bonus ? `<div class="lineitem"><span>Tặng khi nạp (${preview.bonus_percent || ''}%${preview.tier_after ? ' · hạng ' + esc(preview.tier_after) : ''})</span><b class="plus">+${money(preview.bonus)}</b></div>` : ''}
     <div class="lineitem"><span>Số dư sau</span><b>${money(preview.balance_after)}</b></div>
     ${body.kind === 'TOPUP' ? `<div class="lineitem"><span>Phương thức</span><b>${esc(methodLabel(body.payment_method))}</b></div>` : ''}
     <div class="notice ${body.kind === 'TOPUP' ? 'warnbox' : ''}">${body.kind === 'TOPUP' ? 'Chỉ xác nhận sau khi đã nhận <b>đủ</b> tiền. Không xác nhận dựa vào ảnh chụp chuyển khoản.' : 'Mời khách xem lại số tiền trên màn hình trước khi xác nhận.'}</div>
@@ -284,7 +286,7 @@ function onCommitted(receipt) {
   if (receipt.kind === 'DEBIT') clearCart('pos');
   closeModal();
   Object.assign(p, { receipt, amount: '', note: '', ref: '', topupRequestId: null });
-  if (p.checkout) p.checkout = { ...p.checkout, balance: receipt.bonus ? receipt.bonus.balance_after : receipt.balance_after, consumed: true };
+  if (p.checkout) p.checkout = { ...p.checkout, balance: receipt.bonus ? receipt.bonus.balance_after : receipt.rewards?.length ? receipt.rewards[receipt.rewards.length - 1].balance_after : receipt.balance_after, consumed: true };
   render();
   toast(receipt.kind === 'DEBIT' ? 'Thanh toán thành công' : 'Nạp tiền thành công');
 }

@@ -3,7 +3,8 @@ import { parseAmount } from '../money.js';
 import { maskEmail, maskPhone } from '../phone.js';
 import type { Actor, Ctx } from '../context.js';
 import { audit } from './audit.js';
-import { getStore } from './store.js';
+import { getStore, presetsOf } from './store.js';
+import { tiersOf } from './loyalty.js';
 import { grantedRoles } from './accounts.js';
 
 /** Mọi truy vấn khách đều lọc theo user_id của phiên — không nhận wallet_id từ client (T14). */
@@ -36,7 +37,7 @@ export async function getMe(ctx: Ctx, actor: Actor, csrf: string, authMethod = '
       google: google ? { masked: maskEmail(google.email), verified: !!google.verified_at } : null,
     },
     roles, active_role: actor.role, permissions: actor.role === 'customer' ? [] : permissions,
-    store: { name: store.name, support_phone: store.settings.support_phone, bonus_percent: store.settings.bonus_percent, bonus_min_topup: store.settings.bonus_min_topup, self_pay_enabled: store.settings.self_pay_enabled, self_pay_max: store.settings.self_pay_max ?? store.settings.debit_max },
+    store: { name: store.name, support_phone: store.settings.support_phone, bonus_percent: store.settings.bonus_percent, bonus_min_topup: store.settings.bonus_min_topup, self_pay_enabled: store.settings.self_pay_enabled, self_pay_max: store.settings.self_pay_max ?? store.settings.debit_max, topup_min: store.settings.topup_min, topup_max: store.settings.topup_max, topup_presets: presetsOf(store.settings), tiers: tiersOf(store.settings) },
     csrf_token: csrf,
   };
 }

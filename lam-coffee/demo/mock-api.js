@@ -3,7 +3,7 @@
 // theo server thật (src/server/services/*) để duyệt giao diện và quy trình.
 import QRCode from 'qrcode';
 
-const KEY = 'lam-demo-v4';
+const KEY = 'lam-demo-v5';
 const TZ = 'Asia/Ho_Chi_Minh';
 const QR_TTL = 120;
 const MSG = {
@@ -49,7 +49,7 @@ function parseAmount(v) {
 // ---------------- Trạng thái ----------------
 let D;
 function save() { try { localStorage.setItem(KEY, JSON.stringify(D)); } catch { /* bộ nhớ không khả dụng: chỉ giữ trong phiên */ } }
-const DEFAULT_MENU = [["Cà Phê Pha Máy", "Đen (Nóng/Đá)", 32000, 100], ["Cà Phê Pha Máy", "Nâu (Nóng/Đá)", 38000, 101], ["Cà Phê Pha Máy", "Phê Xỉu (Nóng/Đá)", 42000, 102], ["Cà Phê Pha Máy", "Cà Phê Muối", 42000, 103], ["Cà Phê Pha Máy", "Cà Phê Dừa", 42000, 104], ["Cà Phê Pha Máy", "Cà Phê Hạnh Nhân Machiato", 49000, 105], ["Trà Sữa", "Olong Nguyên Vị", 49000, 200], ["Trà Sữa", "Olong Nướng", 52000, 201], ["Trà Sữa", "Olong Gạo Rang", 49000, 202], ["Trà Sữa", "Olong Hạnh Nhân Sữa Dừa", 52000, 203], ["Trà Sữa", "Hồng Trà Sữa", 49000, 204], ["Trà Sữa", "Hồng Trà Kem Cheese", 52000, 205], ["Trà Trái Cây", "Trà Quýt Lam's", 55000, 300], ["Trà Trái Cây", "Trà Dứa Dừa", 45000, 301], ["Trà Trái Cây", "Trà Hibicus Hạt Chia", 45000, 302], ["Trà Trái Cây", "Trà Cam Đào Mật Ong", 49000, 303], ["Trà Trái Cây", "Trà Hibicus Vải Hoa Hồng", 49000, 304], ["Trà Trái Cây", "Trà Lựu Mâm Xôi", 49000, 305], ["Trà Trái Cây", "Trà Dưa Lưới", 49000, 306], ["Matcha / Chocolate", "Matcha Latte (Nóng/Đá)", 49000, 400], ["Matcha / Chocolate", "Matcha Coco", 49000, 401], ["Matcha / Chocolate", "Matcha Nước Dừa", 49000, 402], ["Matcha / Chocolate", "Matcha Quýt Vàng", 45000, 403], ["Matcha / Chocolate", "Chocolate (Nóng/Đá)", 49000, 404], ["Matcha / Chocolate", "Chocolate Kem Cheese", 49000, 405], ["Matcha / Chocolate", "Chocolate Kem Dừa Non", 49000, 406], ["Nước Ép Trái Cây", "Nước Cam", 42000, 500], ["Nước Ép Trái Cây", "Nước Thơm", 42000, 501], ["Nước Ép Trái Cây", "Nước Dưa Hấu", 42000, 502], ["Nước Ép Trái Cây", "Dừa Tươi", 49000, 503], ["Nước Ép Trái Cây", "Cam - Dưa Hấu", 45000, 504], ["Nước Ép Trái Cây", "Thơm - Tắc - Hạt Chia", 45000, 505], ["Yogurt", "Yogurt Đá", 39000, 600], ["Yogurt", "Yogurt Hạt Đác", 45000, 601], ["Yogurt", "Yogurt Xoài", 55000, 602], ["Yogurt", "Yogurt Việt Quất", 55000, 603], ["Yogurt", "Yogurt Cam Vàng", 49000, 604], ["Yogurt", "Yogurt Phúc Bồn Tử", 55000, 605], ["Đá Xay", "Matcha Dừa Non", 55000, 700], ["Đá Xay", "Chocomint", 55000, 701], ["Đá Xay", "Kumquat Đào", 42000, 702], ["Sinh Tố", "Sinh Tố Bơ", 49000, 800], ["Sinh Tố", "Sinh Tố Mãng Cầu", 49000, 801]];
+const DEFAULT_MENU = [["Cà Phê Pha Máy", "Đen (Nóng/Đá)", 32000, 100], ["Cà Phê Pha Máy", "Nâu (Nóng/Đá)", 38000, 101], ["Cà Phê Pha Máy", "Phê Xỉu (Nóng/Đá)", 42000, 102], ["Cà Phê Pha Máy", "Cà Phê Muối", 42000, 103], ["Cà Phê Pha Máy", "Cà Phê Dừa", 42000, 104], ["Cà Phê Pha Máy", "Cà Phê Hạnh Nhân Machiato", 49000, 105], ["Trà Sữa", "Olong Nguyên Vị", 49000, 200], ["Trà Sữa", "Olong Nướng", 52000, 201], ["Trà Sữa", "Olong Gạo Rang", 49000, 202], ["Trà Sữa", "Olong Hạnh Nhân Sữa Dừa", 52000, 203], ["Trà Sữa", "Hồng Trà Sữa", 49000, 204], ["Trà Sữa", "Hồng Trà Kem Cheese", 52000, 205], ["Trà Trái Cây", "Trà Quýt Lam's", 55000, 300], ["Trà Trái Cây", "Trà Dứa Dừa", 45000, 301], ["Trà Trái Cây", "Trà Hibicus Hạt Chia", 45000, 302], ["Trà Trái Cây", "Trà Cam Đào Mật Ong", 49000, 303], ["Trà Trái Cây", "Trà Hibicus Vải Hoa Hồng", 49000, 304], ["Trà Trái Cây", "Trà Lựu Mâm Xôi", 49000, 305], ["Trà Trái Cây", "Trà Dưa Lưới", 49000, 306], ["Matcha / Chocolate", "Matcha Latte (Nóng/Đá)", 49000, 400], ["Matcha / Chocolate", "Matcha Coco", 49000, 401], ["Matcha / Chocolate", "Matcha Nước Dừa", 49000, 402], ["Matcha / Chocolate", "Matcha Quýt Vàng", 45000, 403], ["Matcha / Chocolate", "Chocolate (Nóng/Đá)", 49000, 404], ["Matcha / Chocolate", "Chocolate Kem Cheese", 49000, 405], ["Matcha / Chocolate", "Chocolate Kem Dừa Non", 49000, 406], ["Nước Ép Trái Cây", "Nước Cam", 42000, 500], ["Nước Ép Trái Cây", "Nước Thơm", 42000, 501], ["Nước Ép Trái Cây", "Nước Dưa Hấu", 42000, 502], ["Nước Ép Trái Cây", "Dừa Tươi", 49000, 503], ["Nước Ép Trái Cây", "Cam - Dưa Hấu", 45000, 504], ["Nước Ép Trái Cây", "Thơm - Tắc - Hạt Chia", 45000, 505], ["Yogurt", "Yogurt Đá", 39000, 600], ["Yogurt", "Yogurt Hạt Đác", 45000, 601], ["Yogurt", "Yogurt Xoài", 55000, 602], ["Yogurt", "Yogurt Việt Quất", 55000, 603], ["Yogurt", "Yogurt Cam Vàng", 49000, 604], ["Yogurt", "Yogurt Phúc Bồn Tử", 55000, 605], ["Đá Xay", "Matcha Dừa Non", 55000, 700], ["Đá Xay", "Chocomint", 55000, 701], ["Đá Xay", "Kumquat Đào", 42000, 702], ["Sinh Tố", "Sinh Tố Bơ", 49000, 800], ["Sinh Tố", "Sinh Tố Mãng Cầu", 49000, 801], ["Topping", "Trân châu đen", 10000, 900], ["Topping", "Trân châu trắng", 10000, 901], ["Topping", "Trân châu ô long", 10000, 902], ["Topping", "Đào ngâm", 10000, 903], ["Topping", "Vải ngâm", 10000, 904], ["Topping", "Kem muối", 10000, 905], ["Topping", "Kem cheese", 10000, 906], ["Topping", "Ly đá lớn", 2000, 907], ["Topping", "Ly đá nhỏ", 1000, 908], ["Bánh & bánh bao", "Bánh mì que", 19000, 1000], ["Bánh & bánh bao", "Bánh pate chaud", 25000, 1001], ["Bánh & bánh bao", "Bánh cafe bun", 25000, 1002], ["Bánh & bánh bao", "Bánh pizza", 35000, 1003], ["Bánh & bánh bao", "Bánh giò", 25000, 1004], ["Bánh & bánh bao", "Bánh bao gà nấm", 29000, 1005], ["Bánh & bánh bao", "Bánh bao đặc biệt", 29000, 1006], ["Bánh & bánh bao", "Bánh bao siêu đặc biệt", 32000, 1007], ["Bánh & bánh bao", "Bánh bao xá xíu", 22000, 1008], ["Bánh & bánh bao", "Bánh bao lá dứa", 16000, 1009], ["Bánh & bánh bao", "Bánh bao 1 trứng", 22000, 1010], ["Bánh & bánh bao", "Bánh bao 2 trứng", 25000, 1011], ["Bánh & bánh bao", "Bánh bao kim sa", 19000, 1012], ["Ăn vặt", "Khô gà", 18000, 1100], ["Ăn vặt", "Khô bò", 18000, 1101], ["Ăn vặt", "Mít sấy", 27000, 1102], ["Ăn vặt", "Xoài, ổi sấy", 25000, 1103], ["Ăn vặt", "Đậu phộng da cá", 18000, 1104], ["Ăn vặt", "Bắp nếp sấy giòn", 18000, 1105], ["Ăn vặt", "Hạt điều tỏi ớt", 18000, 1106], ["Ăn vặt", "Đậu hà lan sấy", 18000, 1107], ["Ăn vặt", "Cơm cháy VIP", 31000, 1108], ["Ăn vặt", "Cơm cháy chà bông", 29000, 1109], ["Ăn vặt", "Bắp rang bơ", 18000, 1110], ["Ăn vặt", "Bắp chiên mắm", 18000, 1111], ["Ăn vặt", "Mì ly", 18000, 1112], ["Ăn vặt", "Bánh tráng xì lay", 18000, 1113], ["Ăn vặt", "Bánh tráng vị gà cay", 35000, 1114], ["Ăn vặt", "Bánh tráng vị khô bò", 35000, 1115], ["Ăn vặt", "Bánh tráng vị tỏi ớt", 35000, 1116], ["Ăn vặt", "Bánh tráng vị rong biển", 35000, 1117]];
 function ensureMenu() { if (!D.menu) D.menu = DEFAULT_MENU.map(([category, name, price, sort_order]) => ({ id: uid(), category, name, price, sort_order, active: true })); }
 function load() {
   try { const s = localStorage.getItem(KEY); if (s) { D = JSON.parse(s); ensureMenu(); return; } } catch { /* bỏ qua */ }
@@ -67,7 +67,7 @@ function addUser(name, phone, role, perms) {
 }
 function seed() {
   D = { resets: [], users: [], wallets: [], cards: [], members: [], invites: [], qrs: [], checkouts: [], topups: [], txs: [], audit: [], otps: {}, session: null, txSeq: 1000,
-    store: { name: 'LAM COFFEE', settings: { topup_min: null, topup_max: null, debit_max: null, support_phone: null, bonus_percent: 20, bonus_min_topup: null, self_pay_enabled: true, self_pay_max: null } } };
+    store: { name: 'LAM COFFEE', settings: { topup_min: 1000000, topup_max: null, debit_max: null, support_phone: null, bonus_percent: 20, bonus_min_topup: null, self_pay_enabled: true, self_pay_max: null } } };
   const owner = addUser('Chủ LAM', '+84901000001', 'owner');
   const staff = addUser('Quản lý quầy', '+84901000002', 'staff', ['pos.debit', 'pos.topup', 'pos.lookup', 'pos.member_create']);
   const ma = addUser('Minh Anh', '+84901230128');
@@ -110,10 +110,11 @@ function receipt(t) {
   const w = D.wallets.find((x) => x.id === t.wallet_id);
   const orig = t.original_tx_id ? D.txs.find((x) => x.id === t.original_tx_id) : null;
   const ref = D.txs.find((x) => x.original_tx_id === t.id && x.kind === 'REFUND');
-  const bon = D.txs.find((x) => x.original_tx_id === t.id && x.kind === 'BONUS');
+  const bon = D.txs.find((x) => x.original_tx_id === t.id && x.kind === 'BONUS' && !x.mission_key);
+  const rw = D.txs.filter((x) => x.original_tx_id === t.id && x.kind === 'BONUS' && x.mission_key);
   return { id: t.id, code: t.code, kind: t.kind, amount: t.amount, balance_before: t.balance_before, balance_after: t.balance_after, status: 'posted',
     payment_method: t.payment_method, channel: t.channel || 'counter', external_reference: t.external_reference, note: t.note, reason: t.reason, created_at: t.created_at, card_code: t.card_code,
-    actor_name: userById(t.actor)?.name, customer_name: userById(w.userId)?.name, original_code: orig?.code || null, refund_code: ref?.code || null, bonus: bon ? { code: bon.code, amount: bon.amount, balance_after: bon.balance_after } : null, items: t.items || null };
+    actor_name: userById(t.actor)?.name, customer_name: userById(w.userId)?.name, original_code: orig?.code || null, refund_code: ref?.code || null, bonus: bon ? { code: bon.code, amount: bon.amount, balance_after: bon.balance_after } : null, items: t.items || null, rewards: rw.length ? rw.map((x) => ({ code: x.code, amount: x.amount, note: x.note, balance_after: x.balance_after })) : null };
 }
 
 // ---------------- Phiên ----------------
@@ -166,13 +167,66 @@ function range(q) {
 }
 const inRange = (iso, r) => { const d = localDay(iso); return d >= r.from && d <= r.to; };
 const sum = (arr, k) => arr.filter((t) => t.kind === k).reduce((a, t) => a + t.amount, 0);
-const bonusFor = (amount) => { const s = D.store.settings; if (!s.bonus_percent || (s.bonus_min_topup && amount < s.bonus_min_topup)) return 0; return Math.floor((amount * s.bonus_percent) / 100); };
+// ---- Cấp độ & nhiệm vụ (giống máy chủ) ----
+const DEFAULT_TIERS = [{ name: 'Thành viên', min_topup: 0, extra_percent: 0 }, { name: 'Bạc', min_topup: 3000000, extra_percent: 2 }, { name: 'Vàng', min_topup: 10000000, extra_percent: 5 }, { name: 'Kim cương', min_topup: 30000000, extra_percent: 8 }];
+const DEFAULT_MISSIONS = [{ key: 'first_purchase', enabled: true, reward: 10000 }, { key: 'visits_week', enabled: true, target: 5, reward: 20000 }, { key: 'spend_month', enabled: true, target: 1000000, reward: 50000 }, { key: 'combo_month', enabled: true, target: 3, min_items: 2, reward: 30000 }];
+const DEFAULT_PRESETS = [1000000, 2000000, 5000000];
+const tiersOf = () => (D.store.settings.tiers?.length ? D.store.settings.tiers : DEFAULT_TIERS);
+const effSettings = () => ({ ...D.store.settings, topup_presets: presetsOf(), tiers: tiersOf(), missions: missionsOf().map((m) => ({ ...m, ...missionText(m) })) });
+const presetsOf = () => (D.store.settings.topup_presets?.length ? D.store.settings.topup_presets : DEFAULT_PRESETS);
+const missionsOf = () => DEFAULT_MISSIONS.map((d) => ({ ...d, ...((D.store.settings.missions || []).find((m) => m.key === d.key) || {}) }));
+const fmtN = (n) => new Intl.NumberFormat('vi-VN').format(n);
+function missionText(m) {
+  if (m.key === 'first_purchase') return { title: 'Ly đầu tiên bằng thẻ', desc: 'Thanh toán lần đầu bằng thẻ LAM', period: 'Một lần' };
+  if (m.key === 'visits_week') return { title: `Ghé quán ${m.target} lần trong tuần`, desc: `Thanh toán bằng thẻ ${m.target} lần trong một tuần (thứ Hai – Chủ nhật)`, period: 'Mỗi tuần' };
+  if (m.key === 'spend_month') return { title: `Chi tiêu ${fmtN(m.target)} đ trong tháng`, desc: `Tổng thanh toán bằng thẻ trong tháng đạt ${fmtN(m.target)} đ`, period: 'Mỗi tháng' };
+  return { title: `${m.target} đơn từ ${m.min_items} món trong tháng`, desc: `Gọi từ ${m.min_items} món trở lên trong một lần thanh toán, ${m.target} lần trong tháng`, period: 'Mỗi tháng' };
+}
+function tierFor(total) {
+  const ts = [...tiersOf()].sort((a, b) => a.min_topup - b.min_topup); let i = 0; ts.forEach((t, k) => { if (total >= t.min_topup) i = k; });
+  const n = ts[i + 1];
+  return { name: ts[i].name, level: i, extra_percent: ts[i].extra_percent, total_topup: total, next: n ? { name: n.name, min_topup: n.min_topup, remaining: n.min_topup - total, extra_percent: n.extra_percent } : null };
+}
+const totalTopup = (wid) => D.txs.filter((t) => t.wallet_id === wid && t.kind === 'TOPUP').reduce((s, t) => s + t.amount, 0);
+function topupBonus(amount, before) {
+  const s = D.store.settings; const tier = tierFor(before + amount);
+  const base = s.bonus_percent > 0 && !(s.bonus_min_topup && amount < s.bonus_min_topup) ? s.bonus_percent : 0;
+  const pct = base + (tier.extra_percent || 0);
+  return { amount: pct ? Math.floor((amount * pct) / 100) : 0, percent: pct, base, tier };
+}
+function periodKeys() {
+  const d = new Date(new Date().toLocaleString('en-US', { timeZone: TZ }));
+  const day = (d.getDay() + 6) % 7; const ws = new Date(d); ws.setHours(0, 0, 0, 0); ws.setDate(d.getDate() - day);
+  const ms = new Date(d.getFullYear(), d.getMonth(), 1);
+  return { week: 'W' + ws.toDateString(), month: `${d.getFullYear()}-${d.getMonth() + 1}`, ws, ms };
+}
+const localDate = (iso) => new Date(new Date(iso).toLocaleString('en-US', { timeZone: TZ }));
+function missionProgress(wid) {
+  D.missionDone ||= [];
+  const per = periodKeys();
+  const debits = D.txs.filter((t) => t.wallet_id === wid && t.kind === 'DEBIT' && !D.txs.some((r) => r.original_tx_id === t.id && r.kind === 'REFUND'));
+  const wk = debits.filter((t) => localDate(t.created_at) >= per.ws); const mo = debits.filter((t) => localDate(t.created_at) >= per.ms);
+  return missionsOf().filter((m) => m.enabled).map((m) => {
+    const period = m.key === 'first_purchase' ? 'once' : m.key === 'visits_week' ? per.week : per.month;
+    const progress = m.key === 'first_purchase' ? Math.min(1, debits.length) : m.key === 'visits_week' ? wk.length : m.key === 'spend_month' ? mo.reduce((s, t) => s + t.amount, 0) : mo.filter((t) => t.items && t.items.reduce((s, l) => s + l.qty, 0) >= (m.min_items || 2)).length;
+    const target = m.key === 'first_purchase' ? 1 : m.target;
+    return { ...m, ...missionText(m), period_key: period, progress: Math.min(progress, target), target, done: D.missionDone.some((x) => x.wallet_id === wid && x.key === m.key && x.period === period) };
+  });
+}
+function awardMissions(wallet, actor, debit, key, hash) {
+  for (const m of missionProgress(wallet.id)) {
+    if (m.done || m.progress < m.target) continue;
+    const t = postTx({ wallet, actor, kind: 'BONUS', amount: m.reward, original: debit.id, note: 'Thưởng nhiệm vụ: ' + m.title, key: key + ':m:' + m.key, hash });
+    t.mission_key = m.key;
+    D.missionDone.push({ wallet_id: wallet.id, key: m.key, period: m.period_key, reward: m.reward });
+  }
+}
 
 // ---------------- Định tuyến ----------------
 const R = [];
 const on = (m, re, fn) => R.push([m, re, fn]);
 
-on('GET', /^\/api\/auth\/config$/, () => ({ google: false, google_mode: null, otp_provider: 'disabled', env: 'demo', dev: true, demo: true, password_login: true, otp_login: false, store_name: D.store.name, support_phone: D.store.settings.support_phone, bonus_percent: D.store.settings.bonus_percent, bonus_min_topup: D.store.settings.bonus_min_topup, self_pay_enabled: D.store.settings.self_pay_enabled }));
+on('GET', /^\/api\/auth\/config$/, () => ({ google: false, google_mode: null, otp_provider: 'disabled', env: 'demo', dev: true, demo: true, password_login: true, otp_login: false, store_name: D.store.name, support_phone: D.store.settings.support_phone, bonus_percent: D.store.settings.bonus_percent, bonus_min_topup: D.store.settings.bonus_min_topup, self_pay_enabled: D.store.settings.self_pay_enabled, topup_min: D.store.settings.topup_min, topup_presets: presetsOf(), tiers: tiersOf(), missions: missionsOf().filter((m) => m.enabled).map((m) => ({ key: m.key, reward: m.reward, ...missionText(m) })) }));
 // Mật khẩu demo lưu dạng thường trong trình duyệt (chỉ demo). Server thật dùng scrypt.
 const isDefaultPw = (pw, phone) => { const s = String(pw).replace(/[\s.\-()]/g, ''); return s === '0' + phone.slice(3) || s === phone || s === phone.slice(1); };
 on('POST', /^\/api\/auth\/password\/login$/, (b) => {
@@ -271,7 +325,7 @@ on('GET', /^\/api\/me$/, () => {
   const a = actor(); const u = userById(a.userId); const r = rolesOf(a.userId);
   return { user: { id: u.id, display_name: u.name, needs_onboarding: !u.onboarded, needs_password_change: D.session.method === 'password_default' },
     identities: { phone: u.phone ? { masked: maskPhone(u.phone), verified: u.verified !== false } : null, google: null },
-    roles: r.roles, active_role: a.role, permissions: a.perms, store: { name: D.store.name, support_phone: D.store.settings.support_phone, bonus_percent: D.store.settings.bonus_percent, bonus_min_topup: D.store.settings.bonus_min_topup, self_pay_enabled: D.store.settings.self_pay_enabled, self_pay_max: D.store.settings.self_pay_max ?? D.store.settings.debit_max }, csrf_token: D.session.csrf };
+    roles: r.roles, active_role: a.role, permissions: a.perms, store: { name: D.store.name, support_phone: D.store.settings.support_phone, bonus_percent: D.store.settings.bonus_percent, bonus_min_topup: D.store.settings.bonus_min_topup, self_pay_enabled: D.store.settings.self_pay_enabled, self_pay_max: D.store.settings.self_pay_max ?? D.store.settings.debit_max, topup_min: D.store.settings.topup_min, topup_max: D.store.settings.topup_max, topup_presets: presetsOf(), tiers: tiersOf() }, csrf_token: D.session.csrf };
 });
 on('POST', /^\/api\/me\/onboarding$/, (b) => {
   const a = actor(); const n = String(b.display_name || '').trim();
@@ -357,7 +411,8 @@ on('DELETE', /^\/api\/admin\/menu\/([\w-]+)$/, (_b, _q, m) => { const a = actor(
 function coView(a, co) {
   const card = D.cards.find((c) => c.id === co.cardId); const w = D.wallets.find((x) => x.id === card.walletId); const u = userById(w.userId);
   expireTopups(w.id);
-  return { checkout_id: co.id, method: co.method, debit_allowed: co.debit, expires_at: new Date(co.exp).toISOString(), consumed: !!co.consumed,
+  const tr = tierFor(totalTopup(w.id));
+  return { tier: { name: tr.name, level: tr.level, extra_percent: tr.extra_percent, total_topup: tr.total_topup }, checkout_id: co.id, method: co.method, debit_allowed: co.debit, expires_at: new Date(co.exp).toISOString(), consumed: !!co.consumed,
     card: { code: card.code, status: card.status }, customer: { display_name: u.name, phone_masked: maskPhone(u.phone) }, balance: w.balance,
     pending_topups: D.topups.filter((t) => t.wallet_id === w.id && t.status === 'pending').map(({ id, amount, created_at }) => ({ id, amount, created_at })) };
 }
@@ -365,6 +420,12 @@ function newCheckout(a, cardId, method) {
   const co = { id: uid(), staff: a.userId, cardId, method, debit: method !== 'manual', exp: Date.now() + 300_000, consumed: false };
   D.checkouts.push(co); return co;
 }
+on('GET', /^\/api\/me\/loyalty$/, () => {
+  const a = actor(); const w = walletOfUser(a.userId);
+  D.missionDone ||= [];
+  const mine = D.missionDone.filter((x) => x.wallet_id === w.id);
+  return { tier: tierFor(totalTopup(w.id)), tiers: tiersOf(), bonus_percent: D.store.settings.bonus_percent, missions: missionProgress(w.id), rewards_total: mine.reduce((s, x) => s + x.reward, 0), rewards_count: mine.length };
+});
 on('POST', /^\/api\/me\/pay$/, (b, _q, _m, h) => {
   const a = actor(); const key = h['idempotency-key'];
   if (!key || !/^[A-Za-z0-9_-]{16,80}$/.test(key)) fail('VALIDATION', 'Thiếu hoặc sai Idempotency-Key.');
@@ -380,11 +441,12 @@ on('POST', /^\/api\/me\/pay$/, (b, _q, _m, h) => {
   const detail = [lines ? orderSummary(lines) : null, note].filter(Boolean).join(' · ');
   const t = postTx({ wallet: w, actor: a.userId, kind: 'DEBIT', amount, note: detail ? ('Khách tự thanh toán · ' + detail).slice(0, 200) : 'Khách tự thanh toán (QR quán)', key, hash, items: lines });
   t.channel = 'self';
+  awardMissions(w, a.userId, t, key, hash);
   return { receipt: receipt(t), replayed: false, _status: 201 };
 });
 on('GET', /^\/api\/pos\/self-payments$/, () => {
   const a = actor(); if (a.role === 'customer') fail('FORBIDDEN');
-  return { items: D.txs.filter((t) => t.channel === 'self').sort((x, y) => y.created_at.localeCompare(x.created_at)).slice(0, 20).map((t) => { const r = receipt(t); const u = userById(D.wallets.find((w) => w.id === t.wallet_id).userId); return { ...r, customer_name: u.name, phone_masked: maskPhone(u.phone), refunded: D.txs.some((x) => x.original_tx_id === t.id) }; }) };
+  return { items: D.txs.filter((t) => t.channel === 'self').sort((x, y) => y.created_at.localeCompare(x.created_at)).slice(0, 20).map((t) => { const r = receipt(t); const u = userById(D.wallets.find((w) => w.id === t.wallet_id).userId); return { ...r, customer_name: u.name, phone_masked: maskPhone(u.phone), refunded: D.txs.some((x) => x.original_tx_id === t.id && x.kind === 'REFUND') }; }) };
 });
 on('GET', /^\/api\/admin\/store-qr$/, async () => {
   needOwner(actor()); const url = location.origin + '/pay';
@@ -447,8 +509,9 @@ function checkCommit(a, b) {
 on('POST', /^\/api\/pos\/transactions\/preview$/, (b) => {
   const { w, amount, after } = checkCommit(actor(), b);
   const lines = b.kind === 'DEBIT' ? priceOrder(b.items, amount) : null;
-  const bonus = b.kind === 'TOPUP' ? bonusFor(amount) : 0;
-  return { kind: b.kind, amount, bonus, balance_before: w.balance, balance_after: after + bonus, items: lines };
+  const tb = b.kind === 'TOPUP' ? topupBonus(amount, totalTopup(w.id)) : null;
+  const bonus = tb ? tb.amount : 0;
+  return { kind: b.kind, amount, bonus, bonus_percent: tb?.percent || 0, tier_after: tb?.tier.name || null, balance_before: w.balance, balance_after: after + bonus, items: lines };
 });
 on('POST', /^\/api\/pos\/transactions$/, (b, _q, _m, h) => {
   const a = actor(); const key = h['idempotency-key'];
@@ -465,8 +528,10 @@ on('POST', /^\/api\/pos\/transactions$/, (b, _q, _m, h) => {
     if (req.amount !== amount) fail('VALIDATION', 'Số tiền không khớp yêu cầu nạp của khách.');
   }
   const lines = b.kind === 'DEBIT' ? priceOrder(b.items, amount) : null;
+  const tb = b.kind === 'TOPUP' ? topupBonus(amount, totalTopup(w.id)) : null;
   const t = postTx({ wallet: w, actor: a.userId, kind: b.kind, amount, items: lines, method: b.payment_method || null, note: b.note || (lines ? orderSummary(lines) : null), ref: b.external_reference || null, key, hash, topup: req?.id, checkout: co.id });
-  if (b.kind === 'TOPUP' && bonusFor(amount) > 0) postTx({ wallet: w, actor: a.userId, kind: 'BONUS', amount: bonusFor(amount), original: t.id, note: `Tặng ${D.store.settings.bonus_percent}% khi nạp`, key: key + ':bonus', hash });
+  if (b.kind === 'DEBIT') awardMissions(w, a.userId, t, key, hash);
+  if (tb && tb.amount > 0) postTx({ wallet: w, actor: a.userId, kind: 'BONUS', amount: tb.amount, original: t.id, note: tb.tier.extra_percent ? `Tặng ${tb.percent}% khi nạp (${tb.base}% ưu đãi + ${tb.tier.extra_percent}% hạng ${tb.tier.name})` : `Tặng ${tb.percent}% khi nạp`, key: key + ':bonus', hash });
   co.consumed = true;
   if (req) { req.status = 'confirmed'; req.confirmed_tx_id = t.id; }
   return { receipt: receipt(t), replayed: false, _status: 201 };
@@ -556,7 +621,7 @@ function txFilter(q) {
 on('GET', /^\/api\/admin\/transactions$/, (_b, q) => {
   needOwner(actor());
   const { r, list } = txFilter(q); const page = Number(q.page) || 1;
-  return { range: r, page, total: list.length, items: list.slice((page - 1) * 30, page * 30).map((t) => ({ ...receipt(t), refunded: D.txs.some((x) => x.original_tx_id === t.id) })) };
+  return { range: r, page, total: list.length, items: list.slice((page - 1) * 30, page * 30).map((t) => ({ ...receipt(t), refunded: D.txs.some((x) => x.original_tx_id === t.id && x.kind === 'REFUND') })) };
 });
 on('GET', /^\/api\/admin\/transactions\/([\w-]+)$/, (_b, _q, m) => { needOwner(actor()); const t = D.txs.find((x) => x.id === m[1]); if (!t) fail('NOT_FOUND'); return receipt(t); });
 on('POST', /^\/api\/admin\/transactions\/([\w-]+)\/refund$/, (b, _q, m, h) => {
@@ -568,7 +633,7 @@ on('POST', /^\/api\/admin\/transactions\/([\w-]+)\/refund$/, (b, _q, m, h) => {
   if (prev) { if (prev.hash !== hash) fail('IDEMPOTENCY_CONFLICT'); return { receipt: receipt(prev), replayed: true }; }
   const o = D.txs.find((x) => x.id === m[1]); if (!o) fail('NOT_FOUND');
   if (o.kind !== 'DEBIT') fail('NOT_REFUNDABLE');
-  if (D.txs.some((x) => x.original_tx_id === o.id)) fail('ALREADY_REFUNDED');
+  if (D.txs.some((x) => x.original_tx_id === o.id && x.kind === 'REFUND')) fail('ALREADY_REFUNDED');
   const t = postTx({ wallet: D.wallets.find((w) => w.id === o.wallet_id), actor: a.userId, kind: 'REFUND', amount: o.amount, reason, original: o.id, note: 'Hoàn ' + o.code, key, hash });
   return { receipt: receipt(t), replayed: false, _status: 201 };
 });
@@ -631,16 +696,32 @@ on('PATCH', /^\/api\/admin\/staff\/([\w-]+)$/, (b, _q, m) => {
   audit(mem.status === 'revoked' ? 'staff.revoked' : 'staff.updated', a.userId);
   return { id: mem.id, permissions: mem.perms, status: mem.status };
 });
-on('GET', /^\/api\/admin\/settings$/, () => { needOwner(actor()); return { name: D.store.name, timezone: TZ, settings: D.store.settings, policies: { online_topup: 'phase2', promotions: 'pending_approval', expiry: 'pending_approval', cash_refund: 'pending_approval' } }; });
+on('GET', /^\/api\/admin\/settings$/, () => { needOwner(actor()); return { name: D.store.name, timezone: TZ, settings: effSettings(), policies: { online_topup: 'phase2', promotions: 'pending_approval', expiry: 'pending_approval', cash_refund: 'pending_approval' } }; });
 on('PATCH', /^\/api\/admin\/settings$/, (b) => {
   const a = actor(); needOwner(a);
   const lim = (v) => { if (v == null || v === '') return null; const n = Number(v); if (!Number.isSafeInteger(n) || n <= 0) fail('VALIDATION', 'Hạn mức phải là số nguyên dương VNĐ.'); return n; };
   const s = D.store.settings;
   const pct = (v) => { if (v == null || v === '') return 0; const n = Number(v); if (!Number.isInteger(n) || n < 0 || n > 100) fail('VALIDATION', '% tặng khi nạp phải là số nguyên từ 0 đến 100.'); return n; };
-  Object.assign(s, { topup_min: lim(b.topup_min), topup_max: lim(b.topup_max), debit_max: lim(b.debit_max), bonus_percent: pct(b.bonus_percent), bonus_min_topup: lim(b.bonus_min_topup), self_pay_enabled: b.self_pay_enabled !== false, self_pay_max: lim(b.self_pay_max), support_phone: String(b.support_phone || '').trim() || null });
+  const has = (k) => k in b;
+  if (has('topup_min')) s.topup_min = lim(b.topup_min);
+  if (has('topup_max')) s.topup_max = lim(b.topup_max);
+  if (has('debit_max')) s.debit_max = lim(b.debit_max);
+  if (has('bonus_percent')) s.bonus_percent = pct(b.bonus_percent);
+  if (has('bonus_min_topup')) s.bonus_min_topup = lim(b.bonus_min_topup);
+  if (has('self_pay_enabled')) s.self_pay_enabled = b.self_pay_enabled !== false;
+  if (has('self_pay_max')) s.self_pay_max = lim(b.self_pay_max);
+  if (has('support_phone')) s.support_phone = String(b.support_phone || '').trim() || null;
+  if (has('topup_presets')) { const a2 = [...new Set((b.topup_presets || []).map((x) => lim(String(x).replace(/[.\s,]/g, ''))).filter(Boolean))].sort((x, y) => x - y); if (!a2.length || a2.length > 4) fail('VALIDATION', 'Đặt từ 1 đến 4 mức nạp nhanh.'); if (s.topup_min && a2.some((x) => x < s.topup_min)) fail('VALIDATION', 'Mức nạp nhanh không được thấp hơn mức nạp tối thiểu.'); s.topup_presets = a2; }
+  if (has('tiers')) {
+    const ts = (b.tiers || []).map((t) => ({ name: String(t.name || '').trim().slice(0, 30), min_topup: Number(t.min_topup), extra_percent: Number(t.extra_percent) })).sort((x, y) => x.min_topup - y.min_topup);
+    if (!ts.length || ts.length > 6 || ts.some((t) => !t.name || !Number.isSafeInteger(t.min_topup) || t.min_topup < 0 || !Number.isInteger(t.extra_percent) || t.extra_percent < 0 || t.extra_percent > 50)) fail('VALIDATION', 'Cấp độ không hợp lệ (tên, mức nạp ≥ 0, % từ 0 đến 50).');
+    if (ts[0].min_topup !== 0) fail('VALIDATION', 'Cấp độ đầu tiên phải bắt đầu từ 0 đ.');
+    s.tiers = ts;
+  }
+  if (has('missions')) s.missions = DEFAULT_MISSIONS.map((d) => { const x = (b.missions || []).find((m) => m.key === d.key) || d; const r = Number(x.reward ?? d.reward); if (!Number.isSafeInteger(r) || r < 1000 || r > 1000000) fail('VALIDATION', 'Tiền thưởng nhiệm vụ (1.000 – 1.000.000 đ) không hợp lệ.'); return { ...d, enabled: x.enabled !== false, reward: r, ...(d.target ? { target: Number(x.target ?? d.target) || d.target } : {}), ...(d.min_items ? { min_items: Number(x.min_items ?? d.min_items) || d.min_items } : {}) }; });
   if (b.name && String(b.name).trim()) D.store.name = String(b.name).trim().slice(0, 60);
   audit('settings.updated', a.userId);
-  return { name: D.store.name, timezone: TZ, settings: s, policies: { online_topup: 'phase2', promotions: 'pending_approval', expiry: 'pending_approval', cash_refund: 'pending_approval' } };
+  return { name: D.store.name, timezone: TZ, settings: effSettings(), policies: { online_topup: 'phase2', promotions: 'pending_approval', expiry: 'pending_approval', cash_refund: 'pending_approval' } };
 });
 on('GET', /^\/api\/admin\/audit$/, () => { needOwner(actor()); return { page: 1, items: [...D.audit].reverse().slice(0, 50).map((x) => ({ ...x, actor_name: userById(x.actor)?.name || 'Hệ thống' })) }; });
 

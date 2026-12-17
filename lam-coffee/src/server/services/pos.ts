@@ -6,7 +6,8 @@ import { maskPhone, normalizePhone } from '../phone.js';
 import { ensureWallet } from './accounts.js';
 import type { Actor, Ctx } from '../context.js';
 import { audit } from './audit.js';
-import { bonusFor, getStore } from './store.js';
+import { getStore } from './store.js';
+import { awardMissions, topupBonus, totalTopup, walletTier } from './loyalty.js';
 import { QR_PREFIX } from './qr.js';
 import { normalizeOrder, orderSummary, priceOrder } from './menu.js';
 import { getReceipt, postTransaction, publicReceipt, runIdempotent, validateIdempotencyKey } from './ledger.js';
@@ -41,7 +42,10 @@ export async function checkoutView(ctx: Ctx, actor: Actor, checkoutId: string) {
     `SELECT id, amount, created_at FROM topup_requests WHERE wallet_id=$1 AND status='pending' AND expires_at > now() ORDER BY created_at`,
     [x.wallet_id],
   );
+  const { settings } = await getStore(ctx.db, ctx.storeId);
+  const tier = await walletTier(ctx.db, settings, x.wallet_id);
   return {
+    tier: { name: tier.name, level: tier.level, extra_percent: tier.extra_percent, total_topup: tier.total_topup },
     checkout_id: x.id, method: x.method, debit_allowed: x.debit_allowed, expires_at: x.expires_at, consumed: !!x.consumed_at,
     card: { code: x.public_code, status: x.card_status },
     customer: { display_name: x.display_name, phone_masked: maskPhone(x.phone) },
@@ -183,8 +187,9 @@ export async function previewTx(ctx: Ctx, actor: Actor, body: CommitBody) {
     const before = w.rows[0].balance as number;
     const after = b.kind === 'DEBIT' ? before - b.amount : before + b.amount;
     if (after < 0) throw new AppError('INSUFFICIENT_BALANCE', undefined, { balance: before });
-    const bonus = b.kind === 'TOPUP' ? bonusFor((await getStore(c, ctx.storeId)).settings, b.amount) : 0;
-    return { kind: b.kind, amount: b.amount, bonus, balance_before: before, balance_after: after + bonus, items: lines };
+    const tb = b.kind === 'TOPUP' ? topupBonus((await getStore(c, ctx.storeId)).settings, b.amount, await totalTopup(c, cs.wallet_id)) : null;
+    const bonus = tb ? tb.amount : 0;
+    return { kind: b.kind, amount: b.amount, bonus, bonus_percent: tb?.percent ?? 0, tier_after: tb ? tb.tier.name : null, balance_before: before, balance_after: after + bonus, items: lines };
   });
 }
 
@@ -207,6 +212,7 @@ export async function commitTx(ctx: Ctx, actor: Actor, idemKey: unknown, body: C
         if (req.amount !== b.amount) throw new AppError('VALIDATION', 'Số tiền không khớp yêu cầu nạp của khách.');
       }
       const lines = b.items ? await priceOrder(c, ctx.storeId, b.items, b.amount) : null;
+      const topupBefore = b.kind === 'TOPUP' ? await totalTopup(c, cs.wallet_id) : 0;
       const txId = await postTransaction(c, {
         storeId: ctx.storeId, walletId: cs.wallet_id, cardId: cs.card_id, actorUserId: actor.userId, kind: b.kind, amount: b.amount,
         idempotencyKey: key, requestHash: hash, paymentMethod: b.payment_method, externalReference: b.external_reference,
@@ -215,15 +221,17 @@ export async function commitTx(ctx: Ctx, actor: Actor, idemKey: unknown, body: C
       // Khuyến mãi tặng % khi nạp: giao dịch BONUS riêng, cùng DB transaction, liên kết giao dịch nạp.
       if (b.kind === 'TOPUP') {
         const { settings } = await getStore(c, ctx.storeId);
-        const bonus = bonusFor(settings, b.amount);
-        if (bonus > 0) {
+        const tb = topupBonus(settings, b.amount, topupBefore);
+        if (tb.amount > 0) {
+          const why = tb.tier.extra_percent ? `Tặng ${tb.percent}% khi nạp (${tb.base_percent}% ưu đãi + ${tb.tier.extra_percent}% hạng ${tb.tier.name})` : `Tặng ${tb.percent}% khi nạp`;
           await postTransaction(c, {
-            storeId: ctx.storeId, walletId: cs.wallet_id, cardId: cs.card_id, actorUserId: actor.userId, kind: 'BONUS', amount: bonus,
-            idempotencyKey: key + ':bonus', requestHash: hash, originalTxId: txId, note: `Tặng ${settings.bonus_percent}% khi nạp`,
+            storeId: ctx.storeId, walletId: cs.wallet_id, cardId: cs.card_id, actorUserId: actor.userId, kind: 'BONUS', amount: tb.amount,
+            idempotencyKey: key + ':bonus', requestHash: hash, originalTxId: txId, note: why,
             requestId: actor.requestId, ip: actor.ip,
           });
         }
       }
+      if (b.kind === 'DEBIT') await awardMissions(c, { storeId: ctx.storeId, walletId: cs.wallet_id, cardId: cs.card_id, actorUserId: actor.userId, debitTxId: txId, idempotencyKey: key, requestHash: hash, requestId: actor.requestId, ip: actor.ip });
       await c.query('UPDATE checkout_sessions SET consumed_at=now() WHERE id=$1', [cs.id]);
       if (b.topup_request_id) await c.query(`UPDATE topup_requests SET status='confirmed', confirmed_tx_id=$2 WHERE id=$1`, [b.topup_request_id, txId]);
       return txId;

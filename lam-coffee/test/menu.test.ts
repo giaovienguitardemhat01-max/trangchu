@@ -21,10 +21,10 @@ beforeEach(() => { Object.values(env.ctx.limits).forEach((l) => l.reset()); });
 
 describe('Menu món', () => {
   it('Cửa hàng mới có sẵn menu của quán; khách và quầy đều xem được; chưa đăng nhập thì không', async () => {
-    expect(menu.length).toBe(43);
+    expect(menu.length).toBe(83);
     expect(find('Đen (Nóng/Đá)')).toMatchObject({ price: 32000, category: 'Cà Phê Pha Máy' });
     expect(find("Trà Quýt Lam's").price).toBe(55000);
-    expect((await customer.get('/api/menu')).json.items.length).toBe(43);
+    expect((await customer.get('/api/menu')).json.items.length).toBe(83);
     expect((await new Agent(env.app).get('/api/menu')).status).toBe(401);
   });
 

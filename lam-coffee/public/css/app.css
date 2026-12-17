@@ -260,3 +260,37 @@ button,input,select,textarea{font-family:inherit}
 .mcat h3{font-size:13px;color:var(--gold);letter-spacing:1px;text-transform:uppercase;margin-bottom:2px}
 @media(max-width:760px){.mrow{grid-template-columns:1fr auto}.mrow .macts{grid-column:1/-1}}
 .paiditems{margin:6px auto 4px;font-size:14px;font-weight:600;opacity:.95;line-height:1.5;max-width:300px}
+
+/* ---------- Cấp độ thành viên & nhiệm vụ ---------- */
+.card .tiertag{font-size:11px;color:#e5d1a8;letter-spacing:1.5px;font-weight:700}
+.card.tier-silver{background:radial-gradient(ellipse at 95% 0%,#e3e3e655 0%,transparent 57%),linear-gradient(135deg,#6f6a66,#3b3734)}
+.card.tier-gold{background:radial-gradient(ellipse at 95% 0%,#f3d27d66 0%,transparent 57%),linear-gradient(135deg,#9a6a1f,#5a3a12)}
+.card.tier-diamond{background:radial-gradient(ellipse at 95% 0%,#bfe3ff55 0%,transparent 57%),linear-gradient(135deg,#2f3d5a,#18202f)}
+.card.tier-silver .tiertag{color:#f1f1f1}.card.tier-gold .tiertag{color:#ffe3a3}.card.tier-diamond .tiertag{color:#cfe8ff}
+.tierchip.lv1{background:#ecebea;color:#4b4642}.tierchip.lv2{background:#f7e5b8;color:#7a5312}.tierchip.lv3,.tierchip.lv4,.tierchip.lv5{background:#dfe8f6;color:#2f3d5a}
+.progress{height:9px;border-radius:9px;background:#efe2d3;overflow:hidden;margin:10px 0 6px}
+.progress span{display:block;height:100%;background:linear-gradient(90deg,#b88754,#754323);border-radius:9px}
+.tierlist{display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:6px;margin-top:12px}
+.tierlist div{background:#f8efe5;border-radius:11px;padding:9px;display:flex;flex-direction:column;gap:1px;font-size:12px}
+.tierlist div.on{background:var(--coffee);color:#fff}.tierlist div.on small{color:#f3e3d1}
+.mission{padding:12px 0;border-bottom:1px solid var(--line)}
+.mission:last-of-type{border-bottom:0}
+.mission .mtop{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+.mission .mreward{font-weight:800;color:#32633b;white-space:nowrap}
+.mission.done .mreward{color:var(--muted)}
+.mission.done .progress span{background:#5f9a5f}
+.mission .mcount{font-variant-numeric:tabular-nums}
+.paidreward{margin:10px auto 4px;background:#ffffff26;border-radius:12px;padding:9px 12px;font-size:14px;max-width:320px}
+.ltiers{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px;margin-top:18px}
+.ltier{text-align:center}
+.ltier .ltiername{font-family:Georgia,serif;font-size:22px;color:var(--coffee)}
+.ltier .ltierpct{font-size:38px;font-weight:800;color:var(--coffee);margin:8px 0 0}
+.ltier.lv1 .ltiername{color:#5f5a56}.ltier.lv2 .ltiername{color:#9a6a1f}.ltier.lv3 .ltiername{color:#2f3d5a}
+.lmissions{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px;margin-top:18px}
+.lmreward{font-size:24px;font-weight:800;color:#32633b;margin-bottom:6px}
+/* Cài đặt cấp độ / nhiệm vụ */
+.tieredit{display:grid;grid-template-columns:1.2fr 1fr .7fr;gap:8px;align-items:end}
+.tieredit .field{margin:6px 0}
+.missedit{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:10px 0}
+.missedit .grid{gap:8px}
+@media(max-width:760px){.tieredit{grid-template-columns:1fr 1.25fr .6fr}.tieredit input{padding:12px 9px;font-size:13px}}

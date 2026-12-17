@@ -46,15 +46,29 @@ export const KINDS = ['TOPUP', 'BONUS', 'DEBIT', 'REFUND'];
 /** % tặng khi nạp đang áp dụng (từ cấu hình cửa hàng). */
 export const bonusPct = (cfg) => Number(cfg?.bonus_percent) || 0;
 export const bonusOf = (cfg, amount) => { const p = bonusPct(cfg); if (!p || (cfg.bonus_min_topup && amount < cfg.bonus_min_topup)) return 0; return Math.floor((amount * p) / 100); };
+/** Cấp độ theo tổng đã nạp (giống máy chủ). */
+export function tierOf(store, total) {
+  const ts = [...(store?.tiers || [{ name: 'Thành viên', min_topup: 0, extra_percent: 0 }])].sort((a, b) => a.min_topup - b.min_topup);
+  let i = 0; ts.forEach((t, k) => { if (total >= t.min_topup) i = k; });
+  return { ...ts[i], level: i, next: ts[i + 1] || null };
+}
+/** Ước tính tiền tặng khi nạp = % ưu đãi + % hạng (hạng tính cả lần nạp này). Máy chủ tính lại khi xác nhận. */
+export function estimateBonus(store, amount, totalBefore = 0) {
+  const base = bonusPct(store) && !(store.bonus_min_topup && amount < store.bonus_min_topup) ? bonusPct(store) : 0;
+  const pct = base + (tierOf(store, totalBefore + amount).extra_percent || 0);
+  return { amount: pct ? Math.floor((amount * pct) / 100) : 0, pct };
+}
+export const topupPresets = (store) => (store?.topup_presets?.length ? store.topup_presets : [1000000, 2000000, 5000000]);
+export const TIER_CLASS = ['', 'tier-silver', 'tier-gold', 'tier-diamond', 'tier-diamond', 'tier-diamond'];
 export const kindLabel = (k, short) => (short ? KIND_SHORT : KIND)[k] || k;
 export const sign = (k) => (k === 'DEBIT' ? '−' : '+');
 export const methodLabel = (m) => ({ cash: 'Tiền mặt', bank_transfer_verified: 'Chuyển khoản (đã xác minh)' }[m] || '—');
 export const statusChip = (s) => s === 'active' ? '<span class="chip">Hoạt động</span>' : s === 'locked' ? '<span class="chip bad">Đã khóa</span>' : s === 'revoked' ? '<span class="chip bad">Đã thu hồi</span>' : `<span class="chip warn">${esc(s)}</span>`;
 export const initials = (name) => esc(String(name || '?').trim().split(/\s+/).slice(-2).map((w) => w[0]).join('').toUpperCase());
 
-export function card({ name, code, balance, status }, opts = {}) {
-  return `<div class="card${status === 'locked' ? ' locked' : ''}">
-    <div class="cardtop">${brand()}<span style="font-size:11px;color:#e5d1a8">MEMBER CARD</span></div>
+export function card({ name, code, balance, status, tier }, opts = {}) {
+  return `<div class="card${status === 'locked' ? ' locked' : ''} ${tier ? TIER_CLASS[tier.level] || '' : ''}">
+    <div class="cardtop">${brand()}<span class="tiertag">${tier && tier.level ? 'HẠNG ' + esc(tier.name.toUpperCase()) : 'MEMBER CARD'}</span></div>
     <div class="eyebrow" style="margin-top:26px">Số dư khả dụng</div>
     <div class="balrow"><div class="money" data-testid="card-balance">${balance == null ? '—' : money(balance)}</div>
     ${opts.topupBtn && status === 'active' ? `<button class="pill" data-nav="/app/topup">Nạp tiền ${icon('plus')}</button>` : ''}</div>

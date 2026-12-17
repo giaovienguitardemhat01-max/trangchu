@@ -7,7 +7,8 @@ import { createSession, revokeSession, COOKIE } from '../auth/sessions.js';
 import { linkIdentity, loginWithIdentity, grantedRoles, type IdentityClaim } from '../services/accounts.js';
 import { googleCallback, googleDevMockCallback, googleEnabled, googleStart } from '../auth/google.js';
 import { audit } from '../services/audit.js';
-import { getStore } from '../services/store.js';
+import { getStore, presetsOf } from '../services/store.js';
+import { missionsOf, missionText, tiersOf } from '../services/loyalty.js';
 import { body, need, setSessionCookie } from './util.js';
 
 const REAUTH_WINDOW_MS = 15 * 60_000;
@@ -18,6 +19,8 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: Ctx) {
     return {
     store_name: store.name, support_phone: store.settings.support_phone,
     bonus_percent: store.settings.bonus_percent, bonus_min_topup: store.settings.bonus_min_topup, self_pay_enabled: store.settings.self_pay_enabled,
+    topup_min: store.settings.topup_min, topup_presets: presetsOf(store.settings), tiers: tiersOf(store.settings),
+    missions: missionsOf(store.settings).filter((m) => m.enabled).map((m) => ({ key: m.key, reward: m.reward, ...missionText(m) })),
     google: !!googleEnabled(ctx), google_mode: googleEnabled(ctx) || null,
     otp_provider: ctx.otp.name, env: ctx.cfg.env, dev: ctx.cfg.env !== 'production',
     password_login: true, otp_login: ctx.cfg.otpLogin,

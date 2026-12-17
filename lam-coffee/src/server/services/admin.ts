@@ -6,7 +6,8 @@ import type { Actor, Ctx } from '../context.js';
 import { audit } from './audit.js';
 import { ensureWallet, ALL_STAFF_PERMISSIONS, DEFAULT_STAFF_PERMISSIONS } from './accounts.js';
 import { getReceipt, postTransaction, publicReceipt, runIdempotent, validateIdempotencyKey } from './ledger.js';
-import { getStore, type StoreSettings } from './store.js';
+import { getStore, presetsOf, type StoreSettings } from './store.js';
+import { missionsOf, missionText, tiersOf, validateMissions, validateTiers, walletTier } from './loyalty.js';
 import { revokeUserSessions } from '../auth/sessions.js';
 import { cardCode } from '../crypto.js';
 
@@ -48,6 +49,7 @@ export async function dashboard(ctx: Ctx, actor: Actor, q: { range?: string; fro
        COALESCE(sum(t.amount) FILTER (WHERE t.kind='DEBIT'),0)::bigint AS debit,
        COALESCE(sum(t.amount) FILTER (WHERE t.kind='REFUND'),0)::bigint AS refund,
        COALESCE(sum(t.amount) FILTER (WHERE t.kind='BONUS'),0)::bigint AS bonus,
+       COALESCE(sum(t.amount) FILTER (WHERE t.kind='BONUS' AND t.mission_key IS NOT NULL),0)::bigint AS reward,
        count(*)::int AS tx_count
      FROM stores s LEFT JOIN transactions t ON t.store_id=s.id AND t.created_at >= ${RANGE_SQL} AND t.created_at < ${RANGE_END_SQL}
      WHERE s.id=$1`,
@@ -80,7 +82,7 @@ export async function dashboard(ctx: Ctx, actor: Actor, q: { range?: string; fro
   const s = sums.rows[0], t = totals.rows[0];
   return {
     range: { from, to },
-    kpi: { topup: s.topup, bonus: s.bonus, debit: s.debit, refund: s.refund, net_usage: s.debit - s.refund, tx_count: s.tx_count, total_balance: t.balance, members: t.members, new_members: t.new_members },
+    kpi: { topup: s.topup, bonus: s.bonus, reward: s.reward, debit: s.debit, refund: s.refund, net_usage: s.debit - s.refund, tx_count: s.tx_count, total_balance: t.balance, members: t.members, new_members: t.new_members },
     series: series.rows,
     latest: latest.rows,
   };
@@ -135,7 +137,9 @@ export async function memberDetail(ctx: Ctx, actor: Actor, cardId: string) {
     [m.wallet_id],
   );
   const oldCards = await ctx.db.query(`SELECT public_code, revoked_at FROM cards WHERE wallet_id=$1 AND status='replaced' ORDER BY revoked_at DESC`, [m.wallet_id]);
+  const tier = await walletTier(ctx.db, (await getStore(ctx.db, ctx.storeId)).settings, m.wallet_id);
   return {
+    tier,
     card_id: m.card_id, card_code: m.public_code, status: m.status, status_reason: m.status_reason, balance: m.balance, joined_at: m.created_at,
     display_name: m.display_name, phone_masked: maskPhone(m.phone), phone_verified: !!m.phone_verified, email_masked: maskEmail(m.email),
     transactions: tx.rows, replaced_cards: oldCards.rows,
@@ -221,7 +225,7 @@ function txWhere(ctx: Ctx, q: TxFilter) {
 const TX_LIST_SQL = (where: string) => `
   SELECT t.id, t.code, t.kind, t.amount, t.balance_before, t.balance_after, t.created_at, t.payment_method, t.external_reference,
          t.note, t.reason, c.public_code AS card_code, au.display_name AS actor_name, cu.display_name AS customer_name,
-         o.code AS original_code, EXISTS(SELECT 1 FROM transactions r WHERE r.original_tx_id=t.id) AS refunded
+         o.code AS original_code, EXISTS(SELECT 1 FROM transactions r WHERE r.original_tx_id=t.id AND r.kind='REFUND') AS refunded
   FROM transactions t JOIN stores s ON s.id=t.store_id LEFT JOIN cards c ON c.id=t.card_id JOIN users au ON au.id=t.actor_user_id
   JOIN wallets w ON w.id=t.wallet_id JOIN users cu ON cu.id=w.user_id LEFT JOIN transactions o ON o.id=t.original_tx_id
   WHERE ${where} ORDER BY t.created_at DESC`;
@@ -285,6 +289,7 @@ export async function reconciliation(ctx: Ctx, actor: Actor, q: { range?: string
        COALESCE((SELECT sum(amount) FROM transactions t WHERE t.store_id=s.id AND kind='DEBIT' AND created_at >= ${RANGE_SQL} AND created_at < ${RANGE_END_SQL}),0)::bigint AS debit,
        COALESCE((SELECT sum(amount) FROM transactions t WHERE t.store_id=s.id AND kind='REFUND' AND created_at >= ${RANGE_SQL} AND created_at < ${RANGE_END_SQL}),0)::bigint AS refund,
        COALESCE((SELECT sum(amount) FROM transactions t WHERE t.store_id=s.id AND kind='BONUS' AND created_at >= ${RANGE_SQL} AND created_at < ${RANGE_END_SQL}),0)::bigint AS bonus,
+       COALESCE((SELECT sum(amount) FROM transactions t WHERE t.store_id=s.id AND kind='BONUS' AND mission_key IS NOT NULL AND created_at >= ${RANGE_SQL} AND created_at < ${RANGE_END_SQL}),0)::bigint AS reward,
        COALESCE((SELECT sum(balance) FROM wallets w WHERE w.store_id=s.id),0)::bigint AS wallets_now,
        COALESCE((SELECT sum(signed_delta) FROM ledger_entries l JOIN wallets w ON w.id=l.wallet_id WHERE w.store_id=s.id),0)::bigint AS ledger_now,
        COALESCE((SELECT sum(w.balance) FROM wallets w JOIN cards c ON c.wallet_id=w.id AND c.status='locked' WHERE w.store_id=s.id),0)::bigint AS locked_balance,
@@ -325,7 +330,7 @@ export async function reconciliation(ctx: Ctx, actor: Actor, q: { range?: string
   );
   return {
     range: { from, to },
-    opening: x.opening, topup: x.topup, topup_cash: x.topup_cash, topup_bank: x.topup_bank, bonus: x.bonus, debit: x.debit, refund: x.refund,
+    opening: x.opening, topup: x.topup, topup_cash: x.topup_cash, topup_bank: x.topup_bank, bonus: x.bonus, reward: x.reward, debit: x.debit, refund: x.refund,
     expected_closing: expected, closing_ledger: x.closing_ledger,
     period_discrepancy: x.closing_ledger - expected,
     wallets_total_now: x.wallets_now, ledger_total_now: x.ledger_now, wallet_ledger_discrepancy: x.wallets_now - x.ledger_now,
@@ -445,7 +450,7 @@ export async function getSettings(ctx: Ctx, actor: Actor) {
   requireOwner(actor);
   const s = await getStore(ctx.db, ctx.storeId);
   return {
-    name: s.name, timezone: s.timezone, settings: s.settings,
+    name: s.name, timezone: s.timezone, settings: { ...s.settings, topup_presets: presetsOf(s.settings), tiers: tiersOf(s.settings), missions: missionsOf(s.settings).map((m) => ({ ...m, ...missionText(m) })) },
     policies: { online_topup: 'phase2', promotions: 'pending_approval', expiry: 'pending_approval', cash_refund: 'pending_approval' },
   };
 }
@@ -465,6 +470,12 @@ export async function updateSettings(ctx: Ctx, actor: Actor, body: Record<string
     if (!Number.isInteger(n) || n < 0 || n > 100) throw new AppError('VALIDATION', '% tặng khi nạp phải là số nguyên từ 0 đến 100.');
     return n;
   };
+  const presets = (v: unknown): number[] => {
+    if (!Array.isArray(v)) throw new AppError('VALIDATION', 'Mức nạp nhanh không hợp lệ.');
+    const a = [...new Set(v.filter((x) => x !== '' && x != null).map((x) => lim(String(x).replace(/[.\s,]/g, ''))))].filter((x): x is number => !!x).sort((x, y) => x - y);
+    if (!a.length || a.length > 4) throw new AppError('VALIDATION', 'Đặt từ 1 đến 4 mức nạp nhanh.');
+    return a;
+  };
   const next: StoreSettings = {
     topup_min: 'topup_min' in body ? lim(body.topup_min) : s.settings.topup_min,
     topup_max: 'topup_max' in body ? lim(body.topup_max) : s.settings.topup_max,
@@ -473,9 +484,13 @@ export async function updateSettings(ctx: Ctx, actor: Actor, body: Record<string
     bonus_min_topup: 'bonus_min_topup' in body ? lim(body.bonus_min_topup) : s.settings.bonus_min_topup,
     self_pay_enabled: 'self_pay_enabled' in body ? body.self_pay_enabled === true || body.self_pay_enabled === 'true' : s.settings.self_pay_enabled,
     self_pay_max: 'self_pay_max' in body ? lim(body.self_pay_max) : s.settings.self_pay_max,
+    topup_presets: 'topup_presets' in body ? presets(body.topup_presets) : s.settings.topup_presets,
+    tiers: 'tiers' in body ? validateTiers(body.tiers) : s.settings.tiers,
+    missions: 'missions' in body ? validateMissions(body.missions) : s.settings.missions,
     support_phone: 'support_phone' in body ? (typeof body.support_phone === 'string' && body.support_phone.trim() ? body.support_phone.trim().slice(0, 20) : null) : s.settings.support_phone,
   };
   if (next.topup_min && next.topup_max && next.topup_min > next.topup_max) throw new AppError('VALIDATION', 'Mức nạp tối thiểu lớn hơn tối đa.');
+  if (next.topup_presets && next.topup_min && next.topup_presets.some((x) => x < next.topup_min!)) throw new AppError('VALIDATION', 'Mức nạp nhanh không được thấp hơn mức nạp tối thiểu.');
   const name = typeof body.name === 'string' && body.name.trim() ? body.name.trim().slice(0, 60) : s.name;
   await ctx.db.query('UPDATE stores SET name=$2, settings=$3 WHERE id=$1', [ctx.storeId, name, next]);
   await audit(ctx.db, { storeId: ctx.storeId, actorUserId: actor.userId, action: 'settings.updated', requestId: actor.requestId, metadata: { before: { name: s.name, ...s.settings }, after: { name, ...next } } });

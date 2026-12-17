@@ -6,6 +6,7 @@ import { parseAmount } from '../money.js';
 import { maskPhone } from '../phone.js';
 import type { Actor, Ctx } from '../context.js';
 import { getStore } from './store.js';
+import { awardMissions } from './loyalty.js';
 import { normalizeOrder, orderSummary, priceOrder } from './menu.js';
 import { postTransaction, runIdempotent, validateIdempotencyKey } from './ledger.js';
 
@@ -37,11 +38,13 @@ export async function selfPay(ctx: Ctx, actor: Actor, idemKey: unknown, body: { 
       if (card.rows[0].status !== 'active') throw new AppError('CARD_LOCKED');
       const lines = items ? await priceOrder(c, ctx.storeId, items, amount) : null;
       const detail = [lines ? orderSummary(lines) : null, note].filter(Boolean).join(' · ');
-      return postTransaction(c, {
+      const txId = await postTransaction(c, {
         storeId: ctx.storeId, walletId: row.wallet_id, cardId: row.card_id, actorUserId: actor.userId, kind: 'DEBIT', amount,
         idempotencyKey: key, requestHash: hash, note: detail ? `Khách tự thanh toán · ${detail}`.slice(0, 200) : 'Khách tự thanh toán (QR quán)', items: lines,
         channel: 'self', requestId: actor.requestId, ip: actor.ip,
       });
+      await awardMissions(c, { storeId: ctx.storeId, walletId: row.wallet_id, cardId: row.card_id, actorUserId: actor.userId, debitTxId: txId, idempotencyKey: key, requestHash: hash, requestId: actor.requestId, ip: actor.ip });
+      return txId;
     }),
   );
 }
