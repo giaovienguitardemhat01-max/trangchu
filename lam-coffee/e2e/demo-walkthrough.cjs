@@ -26,7 +26,7 @@ async function login(phone, pw, newpw) {
 async function getQrPayload() { return p.evaluate(() => window.__lamDemoLastQr); }
 
 (async () => {
-  const b = await chromium.launch();
+  const proxy = process.env.HTTPS_PROXY || process.env.https_proxy; const b = await chromium.launch(BASE.startsWith('https') && proxy ? { proxy: { server: proxy } } : {});
   const ctx = await b.newContext({ ...devices['iPhone 13'] });
   p = await ctx.newPage();
   const jsErr = []; p.on('pageerror', (e) => jsErr.push(e.message));
