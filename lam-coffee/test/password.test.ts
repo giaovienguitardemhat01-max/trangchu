@@ -139,6 +139,19 @@ describe('Quầy tạo thẻ khách mới', () => {
     expect((await k.a.get('/api/me/wallet')).json.balance).toBe(100000);
   });
 
+  it('Tra cứu bằng SĐT để nạp tiền (không cần QR); trừ tiền vẫn cần xác minh', async () => {
+    const lk = await staff.post('/api/pos/lookup', { card_code: '0901 230 128' });
+    expect(lk.status).toBe(200);
+    expect(lk.json.customer.display_name).toBe('Minh Anh');
+    expect(lk.json.debit_allowed).toBe(false);
+    const t = await staff.post('/api/pos/transactions', { checkout_id: lk.json.checkout_id, kind: 'TOPUP', amount: 50000, payment_method: 'cash' }, { 'idempotency-key': key() });
+    expect(t.status).toBe(201);
+    const lk2 = await staff.post('/api/pos/lookup', { card_code: '+84901230128' });
+    expect((await staff.post('/api/pos/transactions', { checkout_id: lk2.json.checkout_id, kind: 'DEBIT', amount: 1000 }, { 'idempotency-key': key() })).json.error.code).toBe('VERIFICATION_REQUIRED');
+    expect((await staff.post('/api/pos/lookup', { card_code: '0999888777' })).status).toBe(404);
+    expect((await staff.post('/api/pos/lookup', { card_code: 'abc' })).status).toBe(400);
+  });
+
   it('Nhân viên không có quyền tạo thẻ / khách => 403', async () => {
     const inv = await owner.post('/api/admin/staff/invitations', { identity: '0944000111', permissions: ['pos.debit', 'pos.lookup'] });
     expect(inv.status).toBe(200);

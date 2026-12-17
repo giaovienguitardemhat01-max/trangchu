@@ -78,13 +78,25 @@ export async function scanQr(ctx: Ctx, actor: Actor, payload: unknown) {
 export async function lookupCard(ctx: Ctx, actor: Actor, cardCode: unknown, shortCode: unknown) {
   requirePerm(actor, 'pos.lookup');
   ctx.limits.lookupStaff.check('lookup:' + actor.userId);
-  const code = typeof cardCode === 'string' ? cardCode.trim().toUpperCase().replace(/\s/g, '') : '';
-  if (!/^LC[0-9A-Z]{6,10}$/.test(code)) throw new AppError('VALIDATION', 'Mã thẻ không hợp lệ.');
-  const card = await ctx.db.query(
-    `SELECT c.id FROM cards c JOIN wallets w ON w.id=c.wallet_id WHERE c.public_code=$1 AND w.store_id=$2 AND c.status IN ('active','locked')`,
-    [code, ctx.storeId],
-  );
-  if (!card.rows[0]) throw new AppError('NOT_FOUND', 'Không tìm thấy thẻ. Kiểm tra lại mã.');
+  // Tra theo MÃ THẺ (LC…) hoặc SỐ ĐIỆN THOẠI của khách.
+  const raw = typeof cardCode === 'string' ? cardCode.trim() : '';
+  const code = raw.toUpperCase().replace(/\s/g, '');
+  let card;
+  if (/^LC[0-9A-Z]{6,10}$/.test(code)) {
+    card = await ctx.db.query(
+      `SELECT c.id FROM cards c JOIN wallets w ON w.id=c.wallet_id WHERE c.public_code=$1 AND w.store_id=$2 AND c.status IN ('active','locked')`,
+      [code, ctx.storeId],
+    );
+  } else {
+    let phone: string;
+    try { phone = normalizePhone(raw); } catch { throw new AppError('VALIDATION', 'Nhập số điện thoại hoặc mã thẻ (LC…) của khách.'); }
+    card = await ctx.db.query(
+      `SELECT c.id FROM auth_identities i JOIN wallets w ON w.user_id=i.user_id AND w.store_id=$2
+       JOIN cards c ON c.wallet_id=w.id AND c.status IN ('active','locked') WHERE i.provider='phone' AND i.subject=$1`,
+      [phone, ctx.storeId],
+    );
+  }
+  if (!card.rows[0]) throw new AppError('NOT_FOUND', 'Không tìm thấy thẻ. Kiểm tra lại số điện thoại / mã thẻ, hoặc tạo thẻ mới.');
   const cardId = card.rows[0].id as string;
   const sc = typeof shortCode === 'string' ? shortCode.trim() : '';
   const checkoutId = await withTx(ctx.db, async (c) => {

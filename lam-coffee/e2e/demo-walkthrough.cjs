@@ -79,6 +79,13 @@ async function getQrPayload() { return p.evaluate(() => window.__lamDemoLastQr);
     await p.click('[data-action=posMode][data-mode=TOPUP]'); await p.click('[data-action=useRequest]', T);
     const info = await txt('#amountInfo'); await p.click('#confirmBtn'); await p.click('#commitBtn', T); return info + ' → ' + await txt('[data-testid=receipt]');
   });
+  await step('Quầy: gõ SỐ ĐIỆN THOẠI → Nạp 100k luôn (không cần QR)', async () => {
+    await p.click('[data-action=nextTx]'); await p.fill('#lookup', '0911 230 129'); await p.click('form[data-form=lookup] button[type=submit]'); await p.waitForSelector('.summary', T);
+    const who = await txt('.summary b'); const active = await txt('[data-action=posMode].active');
+    await p.click('[data-action=preset][data-v="100000"]'); const btn = await txt('#confirmBtn');
+    await p.click('#confirmBtn'); const cbtn = await txt('#commitBtn'); await p.click('#commitBtn', T);
+    return `${who} · tab ${active} · nút "${btn}" → "${cbtn}" → ${await txt('[data-testid=receipt]')}`;
+  });
   await step('Quầy: tạo thẻ khách mới + nạp chuyển khoản có mã tham chiếu', async () => {
     await p.click('[data-action=nextTx]'); await p.click('[data-action=newMemberPos]'); await p.fill('#pmname', 'Khách Quầy Tạo'); await p.fill('#pmphone', '0977000123'); await p.click('form[data-form=newMemberPos] button[type=submit]'); await p.waitForSelector('.summary', T);
     await p.selectOption('#method', 'bank_transfer_verified'); await p.fill('#ref', 'CK-123'); await p.click('[data-action=preset][data-v="500000"]'); await p.click('#confirmBtn'); await p.click('#commitBtn', T); return await txt('[data-testid=receipt]');
@@ -103,9 +110,14 @@ async function getQrPayload() { return p.evaluate(() => window.__lamDemoLastQr);
   await step('Chủ: quay về Quản trị', async () => { await p.click('.mobilebar [data-nav="/admin"]'); await p.waitForSelector('.metric', T); });
   await step('Chủ: tìm thành viên + chi tiết', async () => { await nav('/admin/members'); await p.fill('#memberQuery', 'Minh'); await p.click('form[data-form=memberSearch] button'); await p.waitForTimeout(500); await p.click('tr.clickable'); await p.waitForSelector('#modal-body .summary', T); return await txt('#modal-body .summary'); });
   await step('Chủ: "Nạp tiền vào thẻ này" từ chi tiết thành viên', async () => {
-    await p.click('[data-action=ownerTopupCard]'); await p.waitForSelector('.summary', T);
+    await p.click('#modal-body [data-action=ownerTopupCard]'); await p.waitForSelector('.summary', T);
     const active = await txt('[data-action=posMode].active');
     await p.click('[data-action=preset][data-v="100000"]'); const info = await txt('#amountInfo'); await p.click('#confirmBtn'); await p.click('#commitBtn', T); return `${active} · ${info} → ${await txt('[data-testid=receipt]')}`;
+  });
+  await step('Chủ: nút "Nạp" ngay trên dòng thành viên', async () => {
+    await p.click('.mobilebar [data-nav="/admin"]'); await nav('/admin/members'); await p.fill('#memberQuery', ''); await p.click('form[data-form=memberSearch] button'); await p.waitForTimeout(500);
+    await p.locator('tr.clickable', { hasText: 'Hoàng Nam' }).locator('[data-action=ownerTopupCard]').click(); await p.waitForSelector('.summary', T);
+    await p.click('[data-action=preset][data-v="200000"]'); await p.click('#confirmBtn'); await p.click('#commitBtn', T); return await txt('[data-testid=receipt]');
   });
   await step('Chủ: tạo thẻ thành viên mới', async () => { await p.click('.mobilebar [data-nav="/admin"]'); await nav('/admin/members'); await p.click('[data-action=newMember]'); await p.fill('#nm', 'Khách Chủ Tạo'); await p.fill('#np', '0966000555'); await p.click('form[data-form=newMember] button'); await p.waitForSelector('#modal-body .summary', T); return await txt('#modal-body .summary'); });
   await step('Chủ: khóa thẻ có lý do + mở khóa', async () => { await p.click('[data-action=lockCard]'); await p.fill('#lr', 'Kiểm tra'); await p.click('form[data-form=lockCard] button'); await p.locator('#modal-body .chip.bad').waitFor(T); await p.click('[data-action=lockCard]'); await p.fill('#lr', 'Đã xác minh'); await p.click('form[data-form=lockCard] button'); await p.locator('#modal-body .summary .chip', { hasText: 'Hoạt động' }).waitFor(T); });

@@ -53,15 +53,16 @@ function evaluate() {
 
 function identifyPanel(isLookup) {
   const p = P();
-  return `<div class="panel identify"><div class="headrow"><h2>${isLookup ? 'Tra cứu bằng QR hoặc mã thẻ' : 'Bước 1 · Nhận diện thẻ'}</h2><span class="chip hide-m">${esc(S.me.store?.name || 'Quầy LAM')}</span></div>
-    <div class="scan" id="scanbox"><div><div class="scanframe">${icon('qr', 52)}</div><p style="margin-top:9px">Bấm “Mở camera” rồi đưa mã QR vào khung</p></div></div>
+  return `<div class="panel identify"><div class="headrow"><h2>${isLookup ? 'Tra cứu thẻ' : 'Bước 1 · Tìm khách'}</h2><span class="chip hide-m">${esc(S.me.store?.name || 'Quầy LAM')}</span></div>
+    <form data-form="lookup" novalidate autocomplete="off"><div class="field"><label for="lookup">Số điện thoại hoặc mã thẻ của khách</label>
+      <div style="display:flex;gap:8px"><input id="lookup" name="card_code" type="search" inputmode="tel" placeholder="090 123 4567 hoặc LC…" spellcheck="false" required style="flex:1"><button class="btn" type="submit">${icon('search', 18)} Tìm</button></div></div>
+      <details class="smallprint"><summary>Trừ tiền bằng số điện thoại? Cần mã 6 số của khách</summary><div class="field"><label for="shortcode">Mã xác nhận 6 số trên màn hình QR của khách</label><input id="shortcode" name="short_code" inputmode="numeric" maxlength="7" placeholder="123 456"></div></details></form>
     ${p.camError ? `<div class="notice error" role="alert">${esc(p.camError)}</div>` : ''}
-    ${can('pos.member_create') ? '<button class="btn alt full section" data-action="newMemberPos">+ Tạo thẻ khách mới</button>' : ''}
-    <div class="actions section"><button class="btn" data-action="startCam" id="camBtn">${icon('camera', 20)} Mở camera</button>${S.config?.dev ? `<button class="btn alt" data-action="pasteQr">${S.config.demo ? 'Quét mã khách (demo)' : 'Dán mã QR (dev)'}</button>` : ''}</div>
-    <form data-form="lookup" novalidate autocomplete="off"><div class="field"><label for="lookup">Hoặc nhập mã thẻ</label><input id="lookup" name="card_code" placeholder="LCxxxxxxxx" autocapitalize="characters" spellcheck="false" required></div>
-    <div class="field"><label for="shortcode">Mã xác nhận 6 số trên màn hình khách <small>(bắt buộc nếu trừ tiền)</small></label><input id="shortcode" name="short_code" inputmode="numeric" maxlength="7" placeholder="123 456"></div>
-    <button class="btn ghost full" type="submit">Tra cứu</button></form>
-    <div class="notice">Nhập mã thẻ không kèm mã xác nhận chỉ để xem thông tin và nạp tiền. Không dùng mã thẻ để trừ tiền thay khách.</div></div>`;
+    <div class="divider">hoặc quét mã QR của khách</div>
+    <div class="scan" id="scanbox"><div><div class="scanframe">${icon('qr', 52)}</div><p style="margin-top:9px">Bấm “Mở camera” rồi đưa mã QR vào khung</p></div></div>
+    <div class="actions section"><button class="btn alt" data-action="startCam" id="camBtn">${icon('camera', 20)} Mở camera</button>${S.config?.dev ? `<button class="btn ghost" data-action="pasteQr">${S.config.demo ? 'Quét mã khách (demo)' : 'Dán mã QR (dev)'}</button>` : ''}</div>
+    ${can('pos.member_create') ? '<button class="btn ghost full section" data-action="newMemberPos">+ Tạo thẻ khách mới</button>' : ''}
+    <div class="notice">Nạp tiền: chỉ cần số điện thoại. Thanh toán (trừ tiền): quét QR hoặc nhập mã 6 số trên điện thoại khách để chắc đúng người.</div></div>`;
 }
 
 function cardSummary(c) {
@@ -86,7 +87,7 @@ function txPanel(isLookup) {
   const modes = [can('pos.debit') && 'DEBIT', can('pos.topup') && 'TOPUP'].filter(Boolean);
   if (!modes.includes(p.mode)) p.mode = modes[0] || 'DEBIT';
   return `<div class="panel"><div class="headrow"><h2>Bước 2 · Xử lý giao dịch</h2><button class="link" data-action="clearCheckout">Đổi khách</button></div>${cardSummary(c)}
-    <div class="tabs section" role="tablist">${modes.map((m) => `<button role="tab" aria-selected="${p.mode === m}" class="${p.mode === m ? 'active' : ''}" data-action="posMode" data-mode="${m}">${m === 'DEBIT' ? 'Thanh toán (Trừ tiền)' : 'Nạp tiền'}</button>`).join('')}</div>
+    <div class="tabs section" role="tablist">${modes.map((m) => `<button role="tab" aria-selected="${p.mode === m}" class="${p.mode === m ? 'active' : ''}" data-action="posMode" data-mode="${m}">${m === 'DEBIT' ? 'Thanh toán' : 'Nạp tiền'}</button>`).join('')}</div>
     ${p.mode === 'TOPUP' && c.pending_topups.length ? `<div class="notice warnbox"><b>Yêu cầu nạp của khách:</b> ${c.pending_topups.map((r) => `<button class="link" data-action="useRequest" data-id="${esc(r.id)}" data-amount="${r.amount}">${money(r.amount)}${p.topupRequestId === r.id ? ' ✓' : ''}</button>`).join(' · ')}<br><small>Chọn để khớp yêu cầu; chỉ xác nhận sau khi nhận đủ tiền.</small></div>` : ''}
     <div class="field"><label for="amount">${p.mode === 'DEBIT' ? 'Số tiền hóa đơn' : 'Số tiền đã nhận'} (VNĐ)</label><input id="amount" class="amountbig" inputmode="numeric" pattern="[0-9]*" autocomplete="off" value="${p.amount ? num(p.amount) : ''}" data-input="amount" placeholder="${p.mode === 'DEBIT' ? '45000' : '200000'}"></div>
     <div class="quick">${PRESETS[p.mode].map((v) => `<button type="button" class="${String(v) === String(p.amount) ? 'on' : ''}" data-action="preset" data-v="${v}">${num(v)}</button>`).join('')}</div>
@@ -94,7 +95,7 @@ function txPanel(isLookup) {
       <div class="field"><label for="ref">Mã tham chiếu (nếu có)</label><input id="ref" maxlength="80" value="${esc(p.ref)}" data-input="ref" placeholder="Mã GD ngân hàng / số phiếu"></div>` :
       `<div class="field"><label for="note">Mã hóa đơn / ghi chú (tuỳ chọn)</label><input id="note" maxlength="200" value="${esc(p.note)}" data-input="note" placeholder="HD-0123"></div>`}
     <div class="notice ${ev.bad ? 'error' : ''}" id="amountInfo" aria-live="polite">${esc(ev.msg)}</div>
-    <button id="confirmBtn" class="btn full" ${ev.ok && S.online ? '' : 'disabled'} data-action="openConfirm">${p.mode === 'DEBIT' ? 'Kiểm tra & xác nhận thanh toán' : 'Kiểm tra & xác nhận nạp tiền'}</button></div>`;
+    <button id="confirmBtn" class="btn full" ${ev.ok && S.online ? '' : 'disabled'} data-action="openConfirm">${p.mode === 'DEBIT' ? `Thanh toán${ev.ok ? ' ' + money(ev.n) : ''}` : `Nạp${ev.ok ? ' ' + money(ev.n) : ' tiền'}`}</button></div>`;
 }
 
 export function posView() {
@@ -185,7 +186,7 @@ function refreshAmountUI() {
   const info = document.getElementById('amountInfo');
   const btn = document.getElementById('confirmBtn');
   if (info) { info.textContent = ev.msg; info.classList.toggle('error', !!ev.bad); }
-  if (btn) btn.disabled = !(ev.ok && S.online);
+  if (btn) { btn.disabled = !(ev.ok && S.online); btn.textContent = P().mode === 'DEBIT' ? `Thanh toán${ev.ok ? ' ' + money(ev.n) : ''}` : `Nạp${ev.ok ? ' ' + money(ev.n) : ' tiền'}`; }
 }
 inputs.amount = (el) => {
   const p = P();
@@ -217,7 +218,7 @@ function confirmBody(err) {
     ${body.kind === 'TOPUP' ? `<div class="lineitem"><span>Phương thức</span><b>${esc(methodLabel(body.payment_method))}</b></div>` : ''}
     <div class="notice ${body.kind === 'TOPUP' ? 'warnbox' : ''}">${body.kind === 'TOPUP' ? 'Chỉ xác nhận sau khi đã nhận <b>đủ</b> tiền. Không xác nhận dựa vào ảnh chụp chuyển khoản.' : 'Mời khách xem lại số tiền trên màn hình trước khi xác nhận.'}</div>
     ${err ? `<div class="notice error" role="alert">${esc(err)}</div>` : ''}
-    <div class="actions"><button class="btn ghost" data-action="closeModal" style="flex:1">Hủy</button><button class="btn" id="commitBtn" data-action="commit" style="flex:2">Xác nhận giao dịch</button></div>`;
+    <div class="actions"><button class="btn ghost" data-action="closeModal" style="flex:1">Hủy</button><button class="btn" id="commitBtn" data-action="commit" style="flex:2">${body.kind === 'DEBIT' ? 'Xác nhận trừ ' : 'Xác nhận nạp '}${money(body.amount)}</button></div>`;
 }
 
 actions.openConfirm = async (el) => {

@@ -127,6 +127,7 @@ test.describe.serial('Luồng nghiệp vụ LAM COFFEE', () => {
     const { short } = await openQr(customer.page);
     await staff.page.click('[data-action=clearCheckout]');
     await staff.page.fill('#lookup', card);
+    await staff.page.click('.smallprint summary');
     await staff.page.fill('#shortcode', short.slice(0, 3) + ' ' + short.slice(3));
     await staff.page.click('form[data-form=lookup] button[type=submit]');
     await expect(staff.page.getByText('Đã xác minh khách')).toBeVisible();

@@ -347,9 +347,14 @@ on('POST', /^\/api\/pos\/scan$/, (b) => {
 });
 on('POST', /^\/api\/pos\/lookup$/, (b) => {
   const a = actor(); needPerm(a, 'pos.lookup');
-  const code = String(b.card_code || '').trim().toUpperCase().replace(/\s/g, '');
-  const card = D.cards.find((c) => c.code === code && c.status !== 'replaced');
-  if (!card) fail('NOT_FOUND', 'Không tìm thấy thẻ. Kiểm tra lại mã.');
+  const raw = String(b.card_code || '').trim(); const code = raw.toUpperCase().replace(/\s/g, '');
+  let card;
+  if (/^LC[0-9A-Z]{6,10}$/.test(code)) card = D.cards.find((c) => c.code === code && c.status !== 'replaced');
+  else {
+    let phone; try { phone = normPhone(raw); } catch { fail('VALIDATION', 'Nhập số điện thoại hoặc mã thẻ (LC…) của khách.'); }
+    const u = D.users.find((x) => x.phone === phone); const w = u && walletOfUser(u.id); card = w && cardOfWallet(w.id);
+  }
+  if (!card) fail('NOT_FOUND', 'Không tìm thấy thẻ. Kiểm tra lại số điện thoại / mã thẻ, hoặc tạo thẻ mới.');
   let method = 'manual';
   if (b.short_code) {
     const q = D.qrs.filter((x) => x.cardId === card.id && !x.consumed && x.exp > Date.now()).pop();
