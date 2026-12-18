@@ -58,6 +58,23 @@ export function estimateBonus(store, amount, totalBefore = 0) {
   const pct = base + (tierOf(store, totalBefore + amount).extra_percent || 0);
   return { amount: pct ? Math.floor((amount * pct) / 100) : 0, pct };
 }
+/** Nhãn voucher: giảm tiền đơn hoặc giảm % món ăn kèm. */
+export const voucherLabel = (v) => (v.kind === 'side' ? `−${v.percent}% món ăn kèm` : `−${money(v.value)}`);
+export const voucherCond = (v) => (v.kind === 'side' ? `tối đa ${money(v.value)}` : v.min_order ? `đơn từ ${money(v.min_order)}` : 'mọi đơn');
+/** Ước tính giảm của voucher theo đơn (máy chủ tính lại khi xác nhận). lines: [{item:{price,category},qty}] */
+export function voucherDiscount(v, gross, lines, sideCats) {
+  if (!v) return { disc: 0 };
+  if (v.min_order && gross < v.min_order) return { disc: 0, err: `Voucher chỉ dùng cho đơn từ ${money(v.min_order)}. Gợi ý gọi thêm món.` };
+  if (v.kind === 'side') {
+    if (!lines?.length) return { disc: 0, err: 'Voucher món ăn kèm: hãy chọn món trên menu để tính phần giảm.' };
+    const side = lines.filter((l) => (sideCats || []).includes(l.item.category)).reduce((s, l) => s + l.item.price * l.qty, 0);
+    if (!side) return { disc: 0, err: 'Đơn chưa có món ăn kèm (bánh, ăn vặt, topping). Gọi thêm một món ăn kèm để được giảm.' };
+    return { disc: Math.min(v.value, Math.floor((side * v.percent) / 100)) };
+  }
+  if (gross <= v.value) return { disc: 0, err: 'Đơn phải lớn hơn giá trị voucher.' };
+  return { disc: v.value };
+}
+export const promoUntil = (store) => (store?.bonus_until ? new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date(store.bonus_until + 'T12:00:00+07:00')) : '');
 export const topupPresets = (store) => (store?.topup_presets?.length ? store.topup_presets : [1000000, 2000000, 5000000]);
 export const TIER_CLASS = ['', 'tier-silver', 'tier-gold', 'tier-diamond', 'tier-diamond', 'tier-diamond'];
 export const kindLabel = (k, short) => (short ? KIND_SHORT : KIND)[k] || k;

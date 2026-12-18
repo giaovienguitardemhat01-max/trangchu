@@ -15,12 +15,21 @@ export interface StoreSettings {
   bank_bin?: string | null;        // ngân hàng nhận chuyển khoản (mã BIN NAPAS)
   bank_account?: string | null;
   bank_holder?: string | null;       // các nút nạp nhanh (quầy + khách)
+  bonus_until?: string | null;      // ưu đãi % khi nạp áp dụng đến hết ngày này (YYYY-MM-DD, giờ VN); null = chưa đặt hạn
+  side_categories?: string[];      // nhóm món tính là "món ăn kèm" cho voucher món ăn kèm
   tiers?: Tier[];                 // cấp độ thành viên (không đặt = mặc định)
   missions?: Mission[];           // nhiệm vụ thưởng (không đặt = mặc định)
 }
 
 export const DEFAULT_SETTINGS: StoreSettings = { topup_min: 1_000_000, topup_max: null, debit_max: null, support_phone: null, bonus_percent: 20, bonus_min_topup: null, self_pay_enabled: true, self_pay_max: null }; // 20% = chương trình khuyến mãi hiện tại
 
+const todayVN = (d = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(d);
+/** Ưu đãi % khi nạp còn hiệu lực hôm nay? */
+export const promoActive = (s: StoreSettings, now = new Date()) => s.bonus_percent > 0 && (!s.bonus_until || todayVN(now) <= s.bonus_until);
+/** % ưu đãi đang áp dụng (0 nếu đã hết hạn). */
+export const activeBonusPercent = (s: StoreSettings) => (promoActive(s) ? s.bonus_percent : 0);
+export const DEFAULT_SIDE_CATEGORIES = ['Topping', 'Bánh & bánh bao', 'Ăn vặt'];
+export const sideCategoriesOf = (s: StoreSettings) => (Array.isArray(s.side_categories) ? s.side_categories : DEFAULT_SIDE_CATEGORIES);
 export const DEFAULT_TOPUP_PRESETS = [1_000_000, 2_000_000, 5_000_000];
 export const presetsOf = (s: StoreSettings) => (Array.isArray(s.topup_presets) && s.topup_presets.length ? s.topup_presets : DEFAULT_TOPUP_PRESETS);
 

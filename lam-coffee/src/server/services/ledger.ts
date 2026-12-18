@@ -70,7 +70,7 @@ const RECEIPT_SQL = `
          (SELECT json_build_object('code', b.code, 'amount', b.amount, 'balance_after', b.balance_after) FROM transactions b WHERE b.original_tx_id=t.id AND b.kind='BONUS' AND b.mission_key IS NULL) AS bonus,
          (SELECT json_agg(json_build_object('code', m.code, 'amount', m.amount, 'note', m.note, 'balance_after', m.balance_after) ORDER BY m.created_at, m.code) FROM transactions m WHERE m.original_tx_id=t.id AND m.kind='BONUS' AND m.mission_key IS NOT NULL) AS rewards,
          t.discount, (SELECT json_build_object('title', vu.title, 'value', vu.value) FROM vouchers vu WHERE vu.id=t.voucher_id) AS voucher_used,
-         (SELECT json_agg(json_build_object('title', ve.title, 'value', ve.value, 'min_order', ve.min_order, 'expires_at', ve.expires_at) ORDER BY ve.created_at) FROM vouchers ve WHERE ve.earned_tx_id=t.id) AS vouchers_earned
+         (SELECT json_agg(json_build_object('title', ve.title, 'value', ve.value, 'min_order', ve.min_order, 'expires_at', ve.expires_at, 'kind', ve.kind, 'percent', ve.percent) ORDER BY ve.created_at) FROM vouchers ve WHERE ve.earned_tx_id=t.id) AS vouchers_earned
   FROM transactions t
   LEFT JOIN cards c ON c.id=t.card_id
   JOIN users au ON au.id=t.actor_user_id

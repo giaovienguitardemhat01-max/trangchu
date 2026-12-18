@@ -6,8 +6,8 @@ import { parseAmount } from '../money.js';
 import { maskPhone } from '../phone.js';
 import type { Actor, Ctx } from '../context.js';
 import { getStore } from './store.js';
-import { awardMissions, lockVoucher, markVoucherUsed } from './loyalty.js';
-import { normalizeOrder, orderSummary, priceOrder } from './menu.js';
+import { awardMissions, priceWithVoucher, markVoucherUsed } from './loyalty.js';
+import { normalizeOrder, orderSummary } from './menu.js';
 import { postTransaction, runIdempotent, validateIdempotencyKey } from './ledger.js';
 
 /**
@@ -37,8 +37,7 @@ export async function selfPay(ctx: Ctx, actor: Actor, idemKey: unknown, body: { 
       if (!row) throw new AppError('NOT_FOUND');
       const card = await c.query('SELECT status FROM cards WHERE id=$1 FOR SHARE', [row.card_id]);
       if (card.rows[0].status !== 'active') throw new AppError('CARD_LOCKED');
-      const vc = voucherId ? await lockVoucher(c, row.wallet_id, voucherId, amount) : null;
-      const lines = items ? await priceOrder(c, ctx.storeId, items, vc ? vc.gross : amount) : null;
+      const { lines, vc } = await priceWithVoucher(c, ctx.storeId, row.wallet_id, items, voucherId, amount);
       const detail = [lines ? orderSummary(lines) : null, vc ? `Voucher −${vc.value}` : null, note].filter(Boolean).join(' · ');
       const txId = await postTransaction(c, {
         storeId: ctx.storeId, walletId: row.wallet_id, cardId: row.card_id, actorUserId: actor.userId, kind: 'DEBIT', amount,

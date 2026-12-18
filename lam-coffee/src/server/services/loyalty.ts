@@ -2,7 +2,8 @@ import type pg from 'pg';
 import type { Tx } from '../db.js';
 import { AppError } from '../errors.js';
 import type { Actor, Ctx } from '../context.js';
-import { getStore, type StoreSettings } from './store.js';
+import { getStore, promoActive, sideCategoriesOf, activeBonusPercent, type StoreSettings } from './store.js';
+import type { OrderLine } from './menu.js';
 import { postTransaction } from './ledger.js';
 
 // ---------------- Cấp độ thành viên ----------------
@@ -10,8 +11,8 @@ export interface Tier { name: string; min_topup: number; extra_percent: number }
 export const DEFAULT_TIERS: Tier[] = [
   { name: 'Thành viên', min_topup: 0, extra_percent: 0 },
   { name: 'Bạc', min_topup: 3_000_000, extra_percent: 2 },
-  { name: 'Vàng', min_topup: 10_000_000, extra_percent: 5 },
-  { name: 'Kim cương', min_topup: 30_000_000, extra_percent: 8 },
+  { name: 'Vàng', min_topup: 10_000_000, extra_percent: 3 },
+  { name: 'Kim cương', min_topup: 30_000_000, extra_percent: 5 },
 ];
 export const tiersOf = (s: StoreSettings): Tier[] => (Array.isArray(s.tiers) && s.tiers.length ? s.tiers : DEFAULT_TIERS);
 
@@ -33,7 +34,7 @@ export async function walletTier(c: Tx | pg.Pool, s: StoreSettings, walletId: st
 /** Tiền tặng khi nạp = % khuyến mãi chung + % ưu đãi theo cấp độ (cấp độ tính cả lần nạp này). */
 export function topupBonus(s: StoreSettings, amount: number, totalBefore: number) {
   const tier = tierFor(s, totalBefore + amount);
-  const base = s.bonus_percent > 0 && !(s.bonus_min_topup && amount < s.bonus_min_topup) ? s.bonus_percent : 0;
+  const base = promoActive(s) && !(s.bonus_min_topup && amount < s.bonus_min_topup) ? s.bonus_percent : 0;
   const pct = base + (tier.extra_percent || 0);
   return { amount: pct > 0 ? Math.floor((amount * pct) / 100) : 0, percent: pct, base_percent: base, tier };
 }
@@ -55,13 +56,13 @@ export function validateTiers(v: unknown): Tier[] {
 
 // ---------------- Nhiệm vụ ----------------
 export type MissionKey = 'first_purchase' | 'visits_week' | 'spend_month' | 'combo_month';
-export interface Mission { key: MissionKey; enabled: boolean; reward: number; target?: number; min_items?: number; reward_type?: 'voucher' | 'cash'; min_order?: number; valid_days?: number }
+export interface Mission { key: MissionKey; enabled: boolean; reward: number; target?: number; min_items?: number; reward_type?: 'voucher' | 'side' | 'cash'; min_order?: number; valid_days?: number; percent?: number }
 // Mặc định thưởng VOUCHER có hạn dùng, kèm mức đơn tối thiểu để khách gọi thêm món (upsell).
 export const DEFAULT_MISSIONS: Mission[] = [
   { key: 'first_purchase', enabled: true, reward: 10_000, reward_type: 'voucher', min_order: 50_000, valid_days: 7 },
   { key: 'visits_week', enabled: true, target: 5, reward: 20_000, reward_type: 'voucher', min_order: 80_000, valid_days: 7 },
   { key: 'spend_month', enabled: true, target: 1_000_000, reward: 50_000, reward_type: 'voucher', min_order: 150_000, valid_days: 14 },
-  { key: 'combo_month', enabled: true, target: 3, min_items: 2, reward: 30_000, reward_type: 'voucher', min_order: 100_000, valid_days: 7 },
+  { key: 'combo_month', enabled: true, target: 3, min_items: 2, reward: 25_000, reward_type: 'side', percent: 50, min_order: 0, valid_days: 7 },
 ];
 const KEYS: MissionKey[] = ['first_purchase', 'visits_week', 'spend_month', 'combo_month'];
 export const missionsOf = (s: StoreSettings): Mission[] => {
@@ -70,7 +71,9 @@ export const missionsOf = (s: StoreSettings): Mission[] => {
 };
 const fmt = (n: number) => new Intl.NumberFormat('vi-VN').format(n);
 export function rewardText(m: Mission) {
-  return m.reward_type === 'cash' ? `+${fmt(m.reward)} đ vào thẻ` : `Voucher giảm ${fmt(m.reward)} đ${m.min_order ? ` cho đơn từ ${fmt(m.min_order)} đ` : ''} · dùng trong ${m.valid_days} ngày`;
+  if (m.reward_type === 'cash') return `+${fmt(m.reward)} đ vào thẻ`;
+  if (m.reward_type === 'side') return `Voucher giảm ${m.percent}% món ăn kèm (tối đa ${fmt(m.reward)} đ) · dùng trong ${m.valid_days} ngày`;
+  return `Voucher giảm ${fmt(m.reward)} đ${m.min_order ? ` cho đơn từ ${fmt(m.min_order)} đ` : ''} · dùng trong ${m.valid_days} ngày`;
 }
 export function missionText(m: Mission) {
   return { ...missionTitle(m), reward_text: rewardText(m) };
@@ -90,7 +93,8 @@ export function validateMissions(v: unknown): Mission[] {
     const d = DEFAULT_MISSIONS.find((x) => x.key === key)!;
     const x = v.find((m) => m?.key === key) || d;
     const int = (n: unknown, lo: number, hi: number, label: string) => { const k = Number(n); if (!Number.isSafeInteger(k) || k < lo || k > hi) throw new AppError('VALIDATION', `${label} không hợp lệ.`); return k; };
-    const m: Mission = { key, enabled: x.enabled !== false, reward: int(x.reward ?? d.reward, 1000, 1_000_000, 'Giá trị thưởng nhiệm vụ (1.000 – 1.000.000 đ)'), reward_type: x.reward_type === 'cash' ? 'cash' : 'voucher' };
+    const m: Mission = { key, enabled: x.enabled !== false, reward: int(x.reward ?? d.reward, 1000, 1_000_000, 'Giá trị thưởng nhiệm vụ (1.000 – 1.000.000 đ)'), reward_type: x.reward_type === 'cash' ? 'cash' : x.reward_type === 'side' ? 'side' : 'voucher' };
+    if (m.reward_type === 'side') { m.percent = int(x.percent ?? d.percent ?? 50, 1, 100, '% giảm món ăn kèm (1 – 100)'); m.valid_days = int(x.valid_days ?? d.valid_days, 1, 365, 'Số ngày hạn dùng voucher (1 – 365)'); m.min_order = int(x.min_order ?? 0, 0, 10_000_000, 'Đơn tối thiểu để dùng voucher'); }
     if (m.reward_type === 'voucher') {
       m.min_order = int(x.min_order ?? d.min_order, 0, 10_000_000, 'Đơn tối thiểu để dùng voucher');
       m.valid_days = int(x.valid_days ?? d.valid_days, 1, 365, 'Số ngày hạn dùng voucher (1 – 365)');
@@ -158,9 +162,9 @@ export async function awardMissions(c: Tx, p: { storeId: string; walletId: strin
       await c.query('INSERT INTO mission_completions(wallet_id, mission_key, period, tx_id, reward) VALUES ($1,$2,$3,$4,$5)', [p.walletId, m.key, m.period_key, txId, m.reward]);
     } else {
       const v = await c.query(
-        `INSERT INTO vouchers(store_id, wallet_id, mission_key, title, value, min_order, expires_at, earned_tx_id)
-         VALUES ($1,$2,$3,$4,$5,$6, now() + make_interval(days => $7), $8) RETURNING id`,
-        [p.storeId, p.walletId, m.key, m.title, m.reward, m.min_order || 0, m.valid_days || 7, p.debitTxId],
+        `INSERT INTO vouchers(store_id, wallet_id, mission_key, title, value, min_order, expires_at, earned_tx_id, kind, percent)
+         VALUES ($1,$2,$3,$4,$5,$6, now() + make_interval(days => $7), $8, $9, $10) RETURNING id`,
+        [p.storeId, p.walletId, m.key, m.title, m.reward, m.min_order || 0, m.valid_days || 7, p.debitTxId, m.reward_type === 'side' ? 'side' : 'order', m.reward_type === 'side' ? m.percent : null],
       );
       await c.query('INSERT INTO mission_completions(wallet_id, mission_key, period, voucher_id, reward) VALUES ($1,$2,$3,$4,$5)', [p.walletId, m.key, m.period_key, v.rows[0].id, m.reward]);
     }
@@ -177,11 +181,11 @@ export async function myLoyalty(ctx: Ctx, actor: Actor) {
   const tier = await walletTier(ctx.db, settings, w.rows[0].id);
   const missions = await missionProgress(ctx.db, ctx.storeId, settings, w.rows[0].id);
   const earned = await ctx.db.query('SELECT COALESCE(sum(reward),0)::bigint AS n, count(*)::int AS c FROM mission_completions WHERE wallet_id=$1', [w.rows[0].id]);
-  return { tier, tiers: tiersOf(settings), bonus_percent: settings.bonus_percent, missions, rewards_total: Number(earned.rows[0].n), rewards_count: earned.rows[0].c, vouchers: await walletVouchers(ctx.db, w.rows[0].id, true) };
+  return { tier, tiers: tiersOf(settings), bonus_percent: activeBonusPercent(settings), bonus_until: settings.bonus_until ?? null, missions, rewards_total: Number(earned.rows[0].n), rewards_count: earned.rows[0].c, vouchers: await walletVouchers(ctx.db, w.rows[0].id, true) };
 }
 
 // ---------------- Voucher ----------------
-const V_COLS = 'id, title, value, min_order, expires_at, status, used_at, created_at';
+const V_COLS = 'id, title, value, min_order, expires_at, status, used_at, created_at, kind, percent';
 /** Voucher còn dùng được của ví (hoặc cả đã dùng/hết hạn gần đây khi all=true). */
 export async function walletVouchers(c: Tx | pg.Pool, walletId: string, all = false) {
   const r = await c.query(
@@ -194,16 +198,45 @@ export async function walletVouchers(c: Tx | pg.Pool, walletId: string, all = fa
 }
 
 /**
- * Dùng voucher trong cùng DB transaction với giao dịch trừ tiền: khóa voucher, kiểm tra còn hạn, đúng ví,
- * tổng hóa đơn ≥ mức tối thiểu. Trả về số tiền giảm. Số tiền trừ thẻ = tổng hóa đơn − giảm.
+ * Tính tiền đơn có/không voucher, trong cùng DB transaction với giao dịch trừ tiền (khóa voucher FOR UPDATE).
+ * - Voucher đơn hàng: giảm `value` đ, tổng hóa đơn ≥ mức tối thiểu.
+ * - Voucher món ăn kèm: giảm `percent`% trên phần món ăn kèm trong đơn (bắt buộc chọn món), tối đa `value` đ.
+ * Số tiền trừ thẻ (`charged`, client gửi) phải bằng tổng hóa đơn − giảm, nếu không báo tải lại.
  */
-export async function lockVoucher(c: Tx, walletId: string, voucherId: string, charged: number) {
-  const r = await c.query(`SELECT id, value, min_order, status, expires_at FROM vouchers WHERE id::text=$1 AND wallet_id=$2 FOR UPDATE`, [voucherId, walletId]);
+export async function priceWithVoucher(c: Tx, storeId: string, walletId: string, items: { id: string; qty: number }[] | null, voucherId: string | null, charged: number) {
+  let lines: (OrderLine & { category: string })[] | null = null;
+  if (items) {
+    const r = await c.query('SELECT id, name, price, category FROM menu_items WHERE store_id=$1 AND active AND id = ANY($2::uuid[])', [storeId, items.map((o) => o.id)]);
+    const byId = new Map(r.rows.map((x) => [x.id as string, x]));
+    lines = items.map((o) => {
+      const x = byId.get(o.id);
+      if (!x) throw new AppError('MENU_CHANGED', 'Có món vừa ngừng bán hoặc đã đổi. Tải lại menu rồi chọn lại.');
+      return { id: o.id, name: x.name, price: Number(x.price), qty: o.qty, category: x.category };
+    });
+  }
+  const total = lines ? lines.reduce((s, l) => s + l.price * l.qty, 0) : null;
+  const strip = (ls: typeof lines) => (ls ? ls.map(({ category: _c, ...l }) => l) : null);
+  if (!voucherId) {
+    if (total !== null && total !== charged) throw new AppError('MENU_CHANGED', 'Giá món vừa được cập nhật. Tải lại menu rồi kiểm tra lại tổng tiền.');
+    return { lines: strip(lines), vc: null };
+  }
+  const r = await c.query(`SELECT id, value, min_order, status, expires_at, kind, percent FROM vouchers WHERE id::text=$1 AND wallet_id=$2 FOR UPDATE`, [voucherId, walletId]);
   const v = r.rows[0];
   if (!v || v.status !== 'active' || new Date(v.expires_at) <= new Date()) throw new AppError('VOUCHER_INVALID', 'Voucher đã dùng hoặc đã hết hạn.');
-  const value = Number(v.value), gross = charged + value;
+  let discount: number;
+  if (v.kind === 'side') {
+    if (!lines) throw new AppError('VOUCHER_INVALID', 'Voucher món ăn kèm: hãy chọn món trên menu để hệ thống tính phần giảm.');
+    const { settings } = await getStore(c, storeId);
+    const cats = sideCategoriesOf(settings);
+    const side = lines.filter((l) => cats.includes(l.category)).reduce((s, l) => s + l.price * l.qty, 0);
+    if (!side) throw new AppError('VOUCHER_INVALID', 'Đơn chưa có món ăn kèm (bánh, ăn vặt, topping) để dùng voucher này.');
+    discount = Math.min(Number(v.value), Math.floor((side * Number(v.percent)) / 100));
+  } else discount = Number(v.value);
+  const gross = total ?? charged + discount;
   if (gross < Number(v.min_order)) throw new AppError('VOUCHER_INVALID', `Voucher chỉ dùng cho đơn từ ${fmt(Number(v.min_order))} đ.`);
-  return { id: v.id as string, value, gross };
+  if (discount >= gross) throw new AppError('VOUCHER_INVALID', 'Đơn phải lớn hơn giá trị voucher.');
+  if (gross - discount !== charged) throw new AppError('MENU_CHANGED', 'Giá món hoặc voucher vừa thay đổi. Tải lại rồi kiểm tra lại tổng tiền.');
+  return { lines: strip(lines), vc: { id: v.id as string, value: discount, gross } };
 }
 export async function markVoucherUsed(c: Tx, voucherId: string, txId: string) {
   await c.query(`UPDATE vouchers SET status='used', used_tx_id=$2, used_at=now() WHERE id=$1`, [voucherId, txId]);

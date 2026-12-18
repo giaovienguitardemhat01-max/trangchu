@@ -62,6 +62,19 @@ describe('Nạp tối thiểu + cấp độ thành viên', () => {
     await owner.patch('/api/admin/settings', { topup_min: 1_000_000, topup_presets: [1_000_000, 2_000_000, 5_000_000] });
   });
 
+  it('Ưu đãi % có hạn: hết hạn thì chỉ còn % theo hạng; trang chủ báo 0%', async () => {
+    const y = new Date(Date.now() - 2 * 86400000).toISOString().slice(0, 10);
+    expect((await owner.patch('/api/admin/settings', { bonus_until: '31/12/2026' })).status).toBe(400);
+    await owner.patch('/api/admin/settings', { bonus_until: y });
+    expect((await new Agent(env.app).get('/api/auth/config')).json).toMatchObject({ bonus_percent: 0, bonus_until: y });
+    const r = await counterTopup(1_000_000); // hạng Bạc (+2%) → chỉ tặng 2%
+    expect(r.json.receipt.bonus.amount).toBe(20_000);
+    const future = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
+    await owner.patch('/api/admin/settings', { bonus_until: future });
+    expect((await new Agent(env.app).get('/api/auth/config')).json).toMatchObject({ bonus_percent: 20, bonus_until: future });
+    await owner.patch('/api/admin/settings', { bonus_until: null });
+  });
+
   it('Chủ quán sửa cấp độ; cấu hình sai bị chặn', async () => {
     expect((await owner.patch('/api/admin/settings', { tiers: [{ name: 'A', min_topup: 100, extra_percent: 1 }] })).status).toBe(400);
     expect((await owner.patch('/api/admin/settings', { tiers: [{ name: 'A', min_topup: 0, extra_percent: 99 }] })).status).toBe(400);
@@ -74,7 +87,7 @@ describe('Nạp tối thiểu + cấp độ thành viên', () => {
 });
 
 describe('Nhiệm vụ', () => {
-  it('Ly đầu tiên +10k; 3 đơn từ 2 món +30k; ghé 5 lần/tuần +20k; chi tiêu tháng +50k; không thưởng 2 lần', async () => {
+  it('Ly đầu tiên +10k; 3 đơn từ 2 món +25k; ghé 5 lần/tuần +20k; chi tiêu tháng +50k; không thưởng 2 lần', async () => {
     await owner.patch('/api/admin/settings', { missions: DEFAULT_MISSIONS.map((m) => ({ ...m, reward_type: 'cash', ...(m.key === 'spend_month' ? { target: 200_000 } : {}) })) });
     const den = item('Đen (Nóng/Đá)'), tra = item("Trà Quýt Lam's");
     const r1 = await pay([{ id: den.id, qty: 1 }, { id: tra.id, qty: 1 }]); // 87k, combo 1
@@ -85,7 +98,7 @@ describe('Nhiệm vụ', () => {
     expect(r2.json.receipt.rewards).toBeNull();
     expect((await pay([{ id: den.id, qty: 2 }], k2)).json.replayed).toBe(true); // retry không tính thêm
     const r3 = await pay([{ id: tra.id, qty: 1 }, { id: den.id, qty: 1 }]); // 87k → tổng 238k ≥ 200k; combo 3
-    expect(r3.json.receipt.rewards.map((x: { amount: number }) => x.amount).sort()).toEqual([30_000, 50_000]);
+    expect(r3.json.receipt.rewards.map((x: { amount: number }) => x.amount).sort()).toEqual([25_000, 50_000]);
     const r4 = await pay([{ id: den.id, qty: 1 }]);
     expect(r4.json.receipt.rewards).toBeNull();
     const r5 = await pay([{ id: den.id, qty: 1 }]); // lần ghé thứ 5 trong tuần
@@ -93,7 +106,7 @@ describe('Nhiệm vụ', () => {
     const r6 = await pay([{ id: den.id, qty: 1 }, { id: tra.id, qty: 1 }]);
     expect(r6.json.receipt.rewards).toBeNull();
     const l = (await cus.get('/api/me/loyalty')).json;
-    expect(l.rewards_total).toBe(110_000);
+    expect(l.rewards_total).toBe(105_000);
     expect(l.missions.every((m: { done: boolean }) => m.done)).toBe(true);
     expect(l.missions.find((m: { key: string }) => m.key === 'visits_week')).toMatchObject({ progress: 5, target: 5 });
   });
@@ -113,11 +126,11 @@ describe('Nhiệm vụ', () => {
     await owner.patch('/api/admin/settings', { missions: DEFAULT_MISSIONS.map((m) => ({ ...m, enabled: false })) });
     expect((await c2.get('/api/me/loyalty')).json.missions).toEqual([]);
     const rec = (await owner.get('/api/admin/reports/reconciliation?range=today')).json;
-    expect(rec.reward).toBe(120_000);
+    expect(rec.reward).toBe(115_000);
     expect(rec.refund).toBe(32_000);
     expect(rec.period_discrepancy).toBe(0);
     expect(rec.wallet_ledger_discrepancy).toBe(0);
-    expect((await owner.get('/api/admin/dashboard?range=today')).json.kpi.reward).toBe(120_000);
+    expect((await owner.get('/api/admin/dashboard?range=today')).json.kpi.reward).toBe(115_000);
     expect((await new Agent(env.app).get('/api/auth/config')).json.missions).toEqual([]);
   });
 });

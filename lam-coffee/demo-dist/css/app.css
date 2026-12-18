@@ -197,7 +197,7 @@ button,input,select,textarea{font-family:inherit}
 @media(max-width:760px){.lpromogrid{grid-template-columns:1fr}}
 
 .ownerquick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:16px}
-@media(max-width:760px){.ownerquick{grid-template-columns:1fr 1fr}.ownerquick .btn.ghost{grid-column:1/-1}}
+@media(max-width:760px){.ownerquick{grid-template-columns:1fr 1fr}.ownerquick .btn.ghost{grid-column:auto}}
 
 .smallprint{margin:-4px 0 10px;font-size:12px;color:var(--muted)}
 .smallprint summary{cursor:pointer;padding:6px 0;min-height:32px}

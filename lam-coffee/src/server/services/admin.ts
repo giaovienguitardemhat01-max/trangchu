@@ -485,6 +485,7 @@ export async function updateSettings(ctx: Ctx, actor: Actor, body: Record<string
     debit_max: 'debit_max' in body ? lim(body.debit_max) : s.settings.debit_max,
     bonus_percent: 'bonus_percent' in body ? pct(body.bonus_percent) : s.settings.bonus_percent,
     bonus_min_topup: 'bonus_min_topup' in body ? lim(body.bonus_min_topup) : s.settings.bonus_min_topup,
+    bonus_until: 'bonus_until' in body ? (() => { const v = typeof body.bonus_until === 'string' ? body.bonus_until.trim() : ''; if (!v) return null; if (!/^\d{4}-\d{2}-\d{2}$/.test(v) || Number.isNaN(Date.parse(v))) throw new AppError('VALIDATION', 'Ngày kết thúc ưu đãi không hợp lệ.'); return v; })() : s.settings.bonus_until ?? null,
     self_pay_enabled: 'self_pay_enabled' in body ? body.self_pay_enabled === true || body.self_pay_enabled === 'true' : s.settings.self_pay_enabled,
     self_pay_max: 'self_pay_max' in body ? lim(body.self_pay_max) : s.settings.self_pay_max,
     topup_presets: 'topup_presets' in body ? presets(body.topup_presets) : s.settings.topup_presets,

@@ -7,9 +7,9 @@ import { ensureWallet } from './accounts.js';
 import type { Actor, Ctx } from '../context.js';
 import { audit } from './audit.js';
 import { getStore } from './store.js';
-import { awardMissions, lockVoucher, markVoucherUsed, topupBonus, totalTopup, walletTier, walletVouchers } from './loyalty.js';
+import { awardMissions, priceWithVoucher, markVoucherUsed, topupBonus, totalTopup, walletTier, walletVouchers } from './loyalty.js';
 import { QR_PREFIX } from './qr.js';
-import { normalizeOrder, orderSummary, priceOrder } from './menu.js';
+import { normalizeOrder, orderSummary } from './menu.js';
 import { getReceipt, postTransaction, publicReceipt, runIdempotent, validateIdempotencyKey } from './ledger.js';
 
 export function requirePerm(actor: Actor, perm: string) {
@@ -184,8 +184,7 @@ export async function previewTx(ctx: Ctx, actor: Actor, body: CommitBody) {
     const cs = await loadCheckoutForUpdate(c, ctx, actor, b.checkout_id);
     if (b.kind === 'DEBIT' && !cs.debit_allowed) throw new AppError('VERIFICATION_REQUIRED');
     await checkLimits(c, ctx, b.kind, b.amount);
-    const vc = b.voucher_id ? await lockVoucher(c, cs.wallet_id, b.voucher_id, b.amount) : null;
-    const lines = b.items ? await priceOrder(c, ctx.storeId, b.items, vc ? vc.gross : b.amount) : null;
+    const { lines, vc } = b.kind === 'DEBIT' ? await priceWithVoucher(c, ctx.storeId, cs.wallet_id, b.items, b.voucher_id, b.amount) : { lines: null, vc: null };
     const w = await c.query('SELECT balance FROM wallets WHERE id=$1', [cs.wallet_id]);
     const before = w.rows[0].balance as number;
     const after = b.kind === 'DEBIT' ? before - b.amount : before + b.amount;
@@ -214,8 +213,7 @@ export async function commitTx(ctx: Ctx, actor: Actor, idemKey: unknown, body: C
         if (req.status !== 'pending' || new Date(req.expires_at) < new Date()) throw new AppError('REQUEST_NOT_PENDING');
         if (req.amount !== b.amount) throw new AppError('VALIDATION', 'Số tiền không khớp yêu cầu nạp của khách.');
       }
-      const vc = b.voucher_id ? await lockVoucher(c, cs.wallet_id, b.voucher_id, b.amount) : null;
-      const lines = b.items ? await priceOrder(c, ctx.storeId, b.items, vc ? vc.gross : b.amount) : null;
+      const { lines, vc } = b.kind === 'DEBIT' ? await priceWithVoucher(c, ctx.storeId, cs.wallet_id, b.items, b.voucher_id, b.amount) : { lines: null, vc: null };
       const topupBefore = b.kind === 'TOPUP' ? await totalTopup(c, cs.wallet_id) : 0;
       const txId = await postTransaction(c, {
         storeId: ctx.storeId, walletId: cs.wallet_id, cardId: cs.card_id, actorUserId: actor.userId, kind: b.kind, amount: b.amount,

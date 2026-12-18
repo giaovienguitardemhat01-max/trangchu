@@ -3,7 +3,7 @@ import { parseAmount } from '../money.js';
 import { maskEmail, maskPhone } from '../phone.js';
 import type { Actor, Ctx } from '../context.js';
 import { audit } from './audit.js';
-import { getStore, presetsOf } from './store.js';
+import { activeBonusPercent, getStore, presetsOf, sideCategoriesOf } from './store.js';
 import { tiersOf } from './loyalty.js';
 import { bankOf, newRef, staticBankQr, transferQr } from './bank.js';
 import { grantedRoles } from './accounts.js';
@@ -38,7 +38,7 @@ export async function getMe(ctx: Ctx, actor: Actor, csrf: string, authMethod = '
       google: google ? { masked: maskEmail(google.email), verified: !!google.verified_at } : null,
     },
     roles, active_role: actor.role, permissions: actor.role === 'customer' ? [] : permissions,
-    store: { name: store.name, support_phone: store.settings.support_phone, bonus_percent: store.settings.bonus_percent, bonus_min_topup: store.settings.bonus_min_topup, self_pay_enabled: store.settings.self_pay_enabled, self_pay_max: store.settings.self_pay_max ?? store.settings.debit_max, topup_min: store.settings.topup_min, topup_max: store.settings.topup_max, topup_presets: presetsOf(store.settings), tiers: tiersOf(store.settings), bank_transfer: !!bankOf(store.settings) },
+    store: { name: store.name, support_phone: store.settings.support_phone, bonus_percent: activeBonusPercent(store.settings), bonus_until: store.settings.bonus_until ?? null, side_categories: sideCategoriesOf(store.settings), bonus_min_topup: store.settings.bonus_min_topup, self_pay_enabled: store.settings.self_pay_enabled, self_pay_max: store.settings.self_pay_max ?? store.settings.debit_max, topup_min: store.settings.topup_min, topup_max: store.settings.topup_max, topup_presets: presetsOf(store.settings), tiers: tiersOf(store.settings), bank_transfer: !!bankOf(store.settings) },
     csrf_token: csrf,
   };
 }

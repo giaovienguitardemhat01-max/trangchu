@@ -1,6 +1,6 @@
 // Trang chủ công khai: giới thiệu thẻ thành viên LAM + tính năng, dẫn tới đăng nhập.
 import { S, actions, go } from '../core.js';
-import { brand, card, esc, icon, money, bonusPct, estimateBonus, topupPresets } from '../ui.js';
+import { brand, card, esc, icon, money, bonusPct, estimateBonus, topupPresets, promoUntil } from '../ui.js';
 import { BRAND } from '../brand.js';
 
 const FEATURES = [
@@ -29,16 +29,16 @@ export function landingView() {
   const gift = (n) => estimateBonus({ ...cfg, tiers: undefined }, n).amount;
   const ex = topupPresets(cfg).slice(0, 3).filter((n) => gift(n));
   const p0 = topupPresets(cfg)[0];
-  const promoHero = pct ? `<div class="lpromo"><span class="lbadge">ƯU ĐÃI HIỆN TẠI</span><b>Tặng ${pct}% mỗi lần nạp</b><span>Nạp ${money(p0)} nhận ngay ${money(p0 + gift(p0))} vào thẻ${cfg.bonus_min_topup ? ` · áp dụng từ ${money(cfg.bonus_min_topup)}` : ''}</span></div>` : '';
+  const promoHero = pct ? `<div class="lpromo"><span class="lbadge">ƯU ĐÃI HIỆN TẠI</span><b>Tặng ${pct}% mỗi lần nạp</b><span>Nạp ${money(p0)} nhận ngay ${money(p0 + gift(p0))} vào thẻ${promoUntil(cfg) ? ` · đến hết ${promoUntil(cfg)}` : ''}</span></div>` : '';
   const tiers = (cfg.tiers || []).filter((t, i) => i === 0 || t.min_topup > 0);
   const tierSec = tiers.length > 1 ? `<section class="lsec lalt" id="cap-do"><div class="lwrap"><div class="eyebrow">CẤP ĐỘ THẺ</div><h2>Nạp càng nhiều, tặng càng lớn.</h2>
-    <div class="ltiers">${tiers.map((t, i) => `<div class="panel ltier lv${i}"><div class="ltiername">${esc(t.name)}</div><small>${t.min_topup ? 'Tổng nạp từ ' + money(t.min_topup) : 'Khi mở thẻ'}</small><div class="ltierpct">${pct + t.extra_percent}%</div><small>tặng mỗi lần nạp${t.extra_percent ? ` (${pct}% + ${t.extra_percent}% hạng)` : ''}</small></div>`).join('')}</div>
+    <div class="ltiers">${tiers.map((t, i) => `<div class="panel ltier lv${i}"><div class="ltiername">${esc(t.name)}</div><small>${t.min_topup ? 'Tổng nạp từ ' + money(t.min_topup) : 'Khi mở thẻ'}</small><div class="ltierpct">${pct + t.extra_percent}%</div><small>tặng mỗi lần nạp${t.extra_percent && pct ? ` (${pct}% ưu đãi + ${t.extra_percent}% hạng)` : ''}</small></div>`).join('')}</div>
     <p class="sub">Cấp độ tính theo tổng số tiền bạn đã nạp vào thẻ (không tính tiền được tặng) và tự lên hạng ngay khi đạt mức.</p></div></section>` : '';
   const ms = cfg.missions || [];
   const missionSec = ms.length ? `<section class="lsec" id="nhiem-vu"><div class="lwrap"><div class="eyebrow">NHIỆM VỤ THÀNH VIÊN</div><h2>Ghé LAM thường xuyên, nhận voucher.</h2>
-    <div class="lmissions">${ms.map((m) => `<div class="panel"><div class="lmreward">${m.reward_text && !m.reward_text.startsWith('+') ? '🎁 Voucher −' + money(m.reward) : '+' + money(m.reward)}</div><h3>${esc(m.title)}</h3><p class="sub">${esc(m.desc)} · ${esc(m.period)}</p><p class="sub">${esc(m.reward_text || '')}</p></div>`).join('')}</div>
+    <div class="lmissions">${ms.map((m) => `<div class="panel"><div class="lmreward">${m.reward_text?.includes('món ăn kèm') ? '🎁 Giảm món ăn kèm' : m.reward_text && !m.reward_text.startsWith('+') ? '🎁 Voucher −' + money(m.reward) : '+' + money(m.reward)}</div><h3>${esc(m.title)}</h3><p class="sub">${esc(m.desc)} · ${esc(m.period)}</p><p class="sub">${esc(m.reward_text || '')}</p></div>`).join('')}</div>
     <p class="sub">Voucher tự vào tài khoản ngay khi hoàn thành nhiệm vụ, dùng ở lần thanh toán tiếp theo trước ngày hết hạn. Xem tiến độ trong trang chủ tài khoản.</p></div></section>` : '';
-  const promoSec = pct && ex.length ? `<section class="lsec lpromosec" id="uu-dai"><div class="lwrap"><div class="eyebrow">ƯU ĐÃI HIỆN TẠI</div><h2>Nạp bao nhiêu, tặng thêm ${pct}%.</h2>
+  const promoSec = pct && ex.length ? `<section class="lsec lpromosec" id="uu-dai"><div class="lwrap"><div class="eyebrow">ƯU ĐÃI HIỆN TẠI</div><h2>Nạp bao nhiêu, tặng thêm ${pct}%.</h2>${promoUntil(cfg) ? `<p class="sub">Chương trình áp dụng đến hết <b>${promoUntil(cfg)}</b>.</p>` : ''}
     <div class="lpromogrid">${ex.map((n) => `<div class="panel"><small>Nạp</small><div class="money">${money(n)}</div><small>Nhận vào thẻ</small><div class="money lget">${money(n + gift(n))}</div><span class="chip">+${money(gift(n))}</span></div>`).join('')}</div>
     <p class="sub">Tiền tặng được cộng ngay khi nhân viên xác nhận đã nhận tiền nạp. Tiền tặng dùng để mua sản phẩm tại quán, không quy đổi thành tiền mặt. Chương trình có thể thay đổi theo thông báo của quán.</p></div></section>` : '';
   const support = S.config?.support_phone;
