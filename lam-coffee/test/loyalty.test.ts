@@ -26,6 +26,7 @@ beforeAll(async () => {
   expect(m.status).toBe(200);
   cus = await loginAs(env, PHONE);
   menu = (await staff.get('/api/menu')).json.items;
+  await owner.patch('/api/admin/settings', { menu_enabled: true });
 });
 afterAll(async () => { await env.app.close(); });
 beforeEach(() => { Object.values(env.ctx.limits).forEach((l) => l.reset()); });

@@ -488,6 +488,7 @@ export async function updateSettings(ctx: Ctx, actor: Actor, body: Record<string
     bonus_until: 'bonus_until' in body ? (() => { const v = typeof body.bonus_until === 'string' ? body.bonus_until.trim() : ''; if (!v) return null; if (!/^\d{4}-\d{2}-\d{2}$/.test(v) || Number.isNaN(Date.parse(v))) throw new AppError('VALIDATION', 'Ngày kết thúc ưu đãi không hợp lệ.'); return v; })() : s.settings.bonus_until ?? null,
     self_pay_enabled: 'self_pay_enabled' in body ? body.self_pay_enabled === true || body.self_pay_enabled === 'true' : s.settings.self_pay_enabled,
     self_pay_max: 'self_pay_max' in body ? lim(body.self_pay_max) : s.settings.self_pay_max,
+    menu_enabled: 'menu_enabled' in body ? body.menu_enabled === true : s.settings.menu_enabled ?? false,
     topup_presets: 'topup_presets' in body ? presets(body.topup_presets) : s.settings.topup_presets,
     ...('bank_bin' in body || 'bank_account' in body ? validateBank(body) : { bank_bin: s.settings.bank_bin ?? null, bank_account: s.settings.bank_account ?? null, bank_holder: s.settings.bank_holder ?? null }),
     tiers: 'tiers' in body ? validateTiers(body.tiers) : s.settings.tiers,

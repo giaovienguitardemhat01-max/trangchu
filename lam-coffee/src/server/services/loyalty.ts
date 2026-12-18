@@ -133,7 +133,7 @@ export async function missionProgress(c: Tx | pg.Pool, storeId: string, s: Store
   const x = r.rows[0];
   const done = await c.query('SELECT mission_key, period FROM mission_completions WHERE wallet_id=$1', [walletId]);
   const has = (k: string, p: string) => done.rows.some((d) => d.mission_key === k && d.period === p);
-  return missionsOf(s).filter((m) => m.enabled).map((m) => {
+  return missionsOf(s).filter((m) => m.enabled && (m.key !== 'combo_month' || s.menu_enabled)).map((m) => {
     const period = m.key === 'first_purchase' ? 'once' : m.key === 'visits_week' ? per.week : per.month;
     const progress = m.key === 'first_purchase' ? Math.min(1, x.all_count) : m.key === 'visits_week' ? x.week_count : m.key === 'spend_month' ? Number(x.month_spend) : x.month_combo;
     const target = m.key === 'first_purchase' ? 1 : m.target!;

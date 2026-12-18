@@ -19,6 +19,28 @@ await build({
 await cp(path.join(root, 'public'), out, { recursive: true });
 await cp(path.join(root, 'public'), path.join(out, 'public'), { recursive: true });
 await cp(path.join(root, 'migrations'), path.join(out, 'migrations'), { recursive: true });
+// Tăng tốc tải: gộp + nén toàn bộ JS thành 1 file, CSS thành 1 file, tên có mã băm => trình duyệt cache lâu dài.
+const js = await build({ entryPoints: [path.join(root, 'public/js/main.js')], bundle: true, format: 'esm', target: 'es2020', minify: true, write: false, entryNames: 'app-[hash]', outdir: path.join(out, 'js'), legalComments: 'none' });
+const cssEntry = path.join(root, 'deploy/.app.css');
+await writeFile(cssEntry, ['fonts', 'style', 'brand', 'app'].map((n) => `@import "../public/css/${n}.css";`).join('\n'));
+const css = await build({ entryPoints: [cssEntry], bundle: true, minify: true, write: false, entryNames: 'app-[hash]', outdir: path.join(out, 'css'), external: ['/fonts/*', '/icons/*'], logLevel: 'warning' });
+await rm(cssEntry);
+const jsFile = js.outputFiles.find((f) => f.path.endsWith('.js')), cssFile = css.outputFiles.find((f) => f.path.endsWith('.css'));
+await writeFile(jsFile.path, jsFile.contents); await writeFile(cssFile.path, cssFile.contents);
+const jsName = path.basename(jsFile.path), cssName = path.basename(cssFile.path);
+const { readFile } = await import('node:fs/promises');
+for (const dir of [out, path.join(out, 'public')]) {
+  let html = await readFile(path.join(dir, 'index.html'), 'utf8');
+  html = html.replace(/<link rel="preload" href="\/css\/fonts.css" as="style">\n/, '')
+    .replace(/(<link rel="stylesheet" href="\/css\/(fonts|style|brand|app)\.css">\n?)+/, `<link rel="stylesheet" href="/css/${cssName}">\n`)
+    .replace('<script type="module" src="/js/main.js"></script>', `<script type="module" src="/js/${jsName}"></script>`);
+  await writeFile(path.join(dir, 'index.html'), html);
+  if (dir !== out) { await writeFile(path.join(dir, 'js', jsName), jsFile.contents); await writeFile(path.join(dir, 'css', cssName), cssFile.contents); }
+  let sw = await readFile(path.join(dir, 'sw.js'), 'utf8');
+  sw = sw.replace(/const VERSION = '[^']+';/, `const VERSION = 'lam-${jsName.slice(4, 12)}';`).replace(/const SHELL = \[[^\]]*\];/, `const SHELL = ['/offline.html', '/css/${cssName}', '/icons/icon.svg', '/manifest.webmanifest'];`);
+  await writeFile(path.join(dir, 'sw.js'), sw);
+}
+console.log('Giao diện gọn:', jsName, (jsFile.contents.length / 1024).toFixed(0) + 'KB', cssName, (cssFile.contents.length / 1024).toFixed(0) + 'KB');
 await writeFile(path.join(out, 'package.json'), JSON.stringify({ name: 'lam-coffee', private: true, type: 'module', engines: { node: '>=20' } }, null, 2));
 const csp = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; media-src 'self' blob:; worker-src 'self'; manifest-src 'self'; frame-ancestors 'none'; form-action 'self' https://accounts.google.com";
 await writeFile(path.join(out, 'vercel.json'), JSON.stringify({
@@ -34,6 +56,9 @@ await writeFile(path.join(out, 'vercel.json'), JSON.stringify({
       { key: 'Permissions-Policy', value: 'camera=(self)' },
     ] },
     { source: '/(index.html|sw.js|manifest.webmanifest)', headers: [{ key: 'Cache-Control', value: 'no-cache' }] },
+    { source: '/(js|css)/app-(.*)', headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }] },
+    { source: '/fonts/(.*)', headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }] },
+    { source: '/icons/(.*)', headers: [{ key: 'Cache-Control', value: 'public, max-age=604800' }] },
   ],
 }, null, 2));
 await writeFile(path.join(out, 'README.md'), `# LAM COFFEE — bản đầy đủ (máy chủ + database)

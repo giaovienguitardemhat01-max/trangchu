@@ -15,6 +15,7 @@ beforeAll(async () => {
   owner = await loginAs(env, SEED.owner.phone); staff = await loginAs(env, SEED.staff.phone); cus = await loginAs(env, SEED.customer.phone);
   menu = (await staff.get('/api/menu')).json.items;
   await owner.patch('/api/admin/settings', { missions: DEFAULT_MISSIONS });
+  await owner.patch('/api/admin/settings', { menu_enabled: true });
 });
 afterAll(async () => { await env.app.close(); });
 beforeEach(() => { Object.values(env.ctx.limits).forEach((l) => l.reset()); });

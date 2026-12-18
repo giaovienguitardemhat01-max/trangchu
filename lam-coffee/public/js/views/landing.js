@@ -1,6 +1,6 @@
 // Trang chủ công khai: giới thiệu thẻ thành viên LAM + tính năng, dẫn tới đăng nhập.
 import { S, actions, go } from '../core.js';
-import { brand, card, esc, icon, money, bonusPct, estimateBonus, topupPresets, promoUntil } from '../ui.js';
+import { brand, card, esc, icon, money, bonusPct, estimateBonus, topupPresets, promoUntil, pointsOf, fmtPts } from '../ui.js';
 import { BRAND } from '../brand.js';
 
 const FEATURES = [
@@ -32,8 +32,8 @@ export function landingView() {
   const promoHero = pct ? `<div class="lpromo"><span class="lbadge">ƯU ĐÃI HIỆN TẠI</span><b>Tặng ${pct}% mỗi lần nạp</b><span>Nạp ${money(p0)} nhận ngay ${money(p0 + gift(p0))} vào thẻ${promoUntil(cfg) ? ` · đến hết ${promoUntil(cfg)}` : ''}</span></div>` : '';
   const tiers = (cfg.tiers || []).filter((t, i) => i === 0 || t.min_topup > 0);
   const tierSec = tiers.length > 1 ? `<section class="lsec lalt" id="cap-do"><div class="lwrap"><div class="eyebrow">CẤP ĐỘ THẺ</div><h2>Nạp càng nhiều, tặng càng lớn.</h2>
-    <div class="ltiers">${tiers.map((t, i) => `<div class="panel ltier lv${i}"><div class="ltiername">${esc(t.name)}</div><small>${t.min_topup ? 'Tổng nạp từ ' + money(t.min_topup) : 'Khi mở thẻ'}</small><div class="ltierpct">${pct + t.extra_percent}%</div><small>tặng mỗi lần nạp${t.extra_percent && pct ? ` (${pct}% ưu đãi + ${t.extra_percent}% hạng)` : ''}</small></div>`).join('')}</div>
-    <p class="sub">Cấp độ tính theo tổng số tiền bạn đã nạp vào thẻ (không tính tiền được tặng) và tự lên hạng ngay khi đạt mức.</p></div></section>` : '';
+    <div class="ltiers">${tiers.map((t, i) => `<div class="panel ltier lv${i}"><div class="ltiername">${esc(t.name)}</div><small>${t.min_topup ? 'Từ ' + fmtPts(pointsOf(t.min_topup)) + ' (nạp ' + money(t.min_topup) + ')' : 'Khi mở thẻ'}</small><div class="ltierpct">${pct + t.extra_percent}%</div><small>tặng mỗi lần nạp${t.extra_percent && pct ? ` (${pct}% ưu đãi + ${t.extra_percent}% hạng)` : ''}</small></div>`).join('')}</div>
+    <p class="sub">Tích điểm: mỗi 10.000 đ nạp vào thẻ = 1 điểm (không tính tiền được tặng). Đủ điểm là tự lên hạng ngay.</p></div></section>` : '';
   const ms = cfg.missions || [];
   const missionSec = ms.length ? `<section class="lsec" id="nhiem-vu"><div class="lwrap"><div class="eyebrow">NHIỆM VỤ THÀNH VIÊN</div><h2>Ghé LAM thường xuyên, nhận voucher.</h2>
     <div class="lmissions">${ms.map((m) => `<div class="panel"><div class="lmreward">${m.reward_text?.includes('món ăn kèm') ? '🎁 Giảm món ăn kèm' : m.reward_text && !m.reward_text.startsWith('+') ? '🎁 Voucher −' + money(m.reward) : '+' + money(m.reward)}</div><h3>${esc(m.title)}</h3><p class="sub">${esc(m.desc)} · ${esc(m.period)}</p><p class="sub">${esc(m.reward_text || '')}</p></div>`).join('')}</div>

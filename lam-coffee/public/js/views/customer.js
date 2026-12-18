@@ -1,6 +1,6 @@
 import { S, render, actions, forms, changes, inputs, openModal, updateModal, closeModal, busy, field, cleanups, hooks, go } from '../core.js';
 import { get, post, newKey } from '../api.js';
-import { card, esc, icon, money, num, txlist, toast, dt, kindLabel, sign, methodLabel, pager, KINDS, bonusPct, estimateBonus, topupPresets, voucherLabel, voucherCond, voucherDiscount, promoUntil } from '../ui.js';
+import { card, esc, icon, money, num, txlist, toast, dt, kindLabel, sign, methodLabel, pager, KINDS, bonusPct, estimateBonus, topupPresets, voucherLabel, voucherCond, voucherDiscount, promoUntil, pointsOf, fmtPts } from '../ui.js';
 import { sendOtp } from './auth.js';
 import { startCamera, stopCamera } from '../camera.js';
 import { loadMenu, menuPicker, cartLines, cartTotal, cartOrder, clearCart, onCart, PICKER_OPTS } from '../menu.js';
@@ -26,7 +26,7 @@ export async function loadCustomer(path) {
   if (path === '/app') startHomePolling();
   if (path === '/app/card') queueMicrotask(() => startQr());
   if (path === '/app/scan') { d.scanErr = ''; cleanups.add(stopCamera); }
-  if (path === '/app/pay' && S.me.store?.self_pay_enabled) { try { await loadMenu(true); } catch { /* vẫn nhập số tiền được */ } }
+  if (path === '/app/pay' && S.me.store?.self_pay_enabled && S.me.store?.menu_enabled) { try { await loadMenu(true); } catch { /* vẫn nhập số tiền được */ } }
 }
 
 /** C06: làm mới số dư định kỳ khi đang mở app (không giả lập cập nhật tiền phía client). */
@@ -266,8 +266,9 @@ function payView(w, locked, lockedNote) {
   if (y.done) return paidView(y.done);
   if (!S.me.store?.self_pay_enabled) return '<div class="panel"><h2>Tự thanh toán đang tắt</h2><p class="sub">Quán đang tạm tắt thanh toán bằng mã QR. Vui lòng mở <b>Thẻ QR</b> để nhân viên quét tại quầy.</p><button class="btn full section" data-nav="/app/card">Mở mã QR thẻ</button></div>';
   if (locked) return lockedNote;
-  return `${menuPicker('pay', PICKER_OPTS.pay)}<div class="grid${S.data.menu?.length ? ' section' : ''}">${payForm(w)}
-    <div class="panel"><h2>Cách tự thanh toán</h2><p class="sub">1. Chọn các món đã gọi (hoặc nhập số tiền hóa đơn).</p><p class="sub">2. Kiểm tra tổng tiền, bấm <b>Thanh toán</b>.</p><p class="sub">3. Đưa màn hình <b>"Đã thanh toán"</b> cho nhân viên xem (có đồng hồ đang chạy để xác nhận).</p>
+  const mp = S.me.store?.menu_enabled ? menuPicker('pay', PICKER_OPTS.pay) : '';
+  return `${mp}<div class="grid${mp ? ' section' : ''}">${payForm(w)}
+    <div class="panel"><h2>Cách tự thanh toán</h2><p class="sub">1. ${S.me.store?.menu_enabled ? 'Chọn các món đã gọi (hoặc nhập số tiền hóa đơn).' : 'Nhập số tiền trên hóa đơn.'}</p><p class="sub">2. Kiểm tra tổng tiền, bấm <b>Thanh toán</b>.</p><p class="sub">3. Đưa màn hình <b>"Đã thanh toán"</b> cho nhân viên xem (có đồng hồ đang chạy để xác nhận).</p>
     <div class="notice">Tiền được trừ ngay từ thẻ của bạn. Nhập nhầm số tiền? Báo nhân viên để quán hoàn lại vào thẻ.</div></div></div>`;
 }
 
@@ -371,9 +372,9 @@ function loyaltyPanels(L) {
   const t = L.tier;
   const pctNext = t.next ? Math.min(100, Math.round(((t.total_topup - (L.tiers.find((x) => x.name === t.name)?.min_topup || 0)) / Math.max(1, t.next.min_topup - (L.tiers.find((x) => x.name === t.name)?.min_topup || 0))) * 100)) : 100;
   const tierPanel = `<div class="panel"><div class="headrow"><h2>Cấp độ thành viên</h2><span class="chip tierchip lv${t.level}">${esc(t.name)}</span></div>
-    <p class="sub">Tổng đã nạp: <b>${money(t.total_topup)}</b>${t.extra_percent ? ` · đang được tặng thêm <b>${t.extra_percent}%</b> mỗi lần nạp` : ''}</p>
-    ${t.next ? `<div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pctNext}"><span style="width:${pctNext}%"></span></div><p class="sub">Nạp thêm <b>${money(t.next.remaining)}</b> để lên hạng <b>${esc(t.next.name)}</b> (tặng thêm ${t.next.extra_percent}%).</p>` : '<p class="sub">Bạn đang ở hạng cao nhất. Cảm ơn bạn đã đồng hành cùng LAM!</p>'}
-    <div class="tierlist">${L.tiers.map((x, i) => `<div class="${x.name === t.name ? 'on' : ''}"><b>${esc(x.name)}</b><small>${x.min_topup ? 'từ ' + money(x.min_topup) : 'khi mở thẻ'}</small><small>${x.extra_percent ? '+' + x.extra_percent + '% khi nạp' : (i ? '' : 'ưu đãi chung')}</small></div>`).join('')}</div></div>`;
+    <p class="sub">Điểm tích lũy: <b>${fmtPts(pointsOf(t.total_topup))}</b> <small>(nạp 10.000 đ = 1 điểm)</small>${t.extra_percent ? ` · đang được tặng thêm <b>${t.extra_percent}%</b> mỗi lần nạp` : ''}</p>
+    ${t.next ? `<div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pctNext}"><span style="width:${pctNext}%"></span></div><p class="sub">Còn <b>${fmtPts(Math.ceil(t.next.remaining / 10000))}</b> (nạp thêm ${money(t.next.remaining)}) để lên hạng <b>${esc(t.next.name)}</b> · tặng thêm ${t.next.extra_percent}%.</p>` : '<p class="sub">Bạn đang ở hạng cao nhất. Cảm ơn bạn đã đồng hành cùng LAM!</p>'}
+    <div class="tierlist">${L.tiers.map((x, i) => `<div class="${x.name === t.name ? 'on' : ''}"><b>${esc(x.name)}</b><small>${x.min_topup ? 'từ ' + fmtPts(pointsOf(x.min_topup)) : 'khi mở thẻ'}</small><small>${x.extra_percent ? '+' + x.extra_percent + '% khi nạp' : (i ? '' : 'ưu đãi chung')}</small></div>`).join('')}</div></div>`;
   const ms = L.missions || [];
   const missionPanel = ms.length ? `<div class="panel"><div class="headrow"><h2>Nhiệm vụ</h2>${L.rewards_total ? `<span class="chip">Đã nhận ${money(L.rewards_total)}</span>` : ''}</div>
     ${ms.map((m) => { const pc = Math.round((m.progress / m.target) * 100); const money1 = m.key === 'spend_month'; return `<div class="mission${m.done ? ' done' : ''}"><div class="mtop"><div><b>${esc(m.title)}</b><br><small>${esc(m.period)} · ${esc(m.desc)}</small></div><span class="mreward">${m.done ? '✓ Đã nhận' : m.reward_type === 'cash' ? '+' + money(m.reward) : m.reward_type === 'side' ? '🎁 −' + m.percent + '% món kèm' : '🎁 −' + money(m.reward)}</span></div>

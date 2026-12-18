@@ -16,7 +16,8 @@ export interface StoreSettings {
   bank_account?: string | null;
   bank_holder?: string | null;       // các nút nạp nhanh (quầy + khách)
   bonus_until?: string | null;      // ưu đãi % khi nạp áp dụng đến hết ngày này (YYYY-MM-DD, giờ VN); null = chưa đặt hạn
-  side_categories?: string[];      // nhóm món tính là "món ăn kèm" cho voucher món ăn kèm
+  side_categories?: string[];
+  menu_enabled?: boolean;          // bấm món để tính tiền (mặc định tắt: chỉ thẻ thành viên)      // nhóm món tính là "món ăn kèm" cho voucher món ăn kèm
   tiers?: Tier[];                 // cấp độ thành viên (không đặt = mặc định)
   missions?: Mission[];           // nhiệm vụ thưởng (không đặt = mặc định)
 }

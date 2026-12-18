@@ -120,9 +120,11 @@ export async function buildApp(cfg: Config, opts: { logger?: boolean } = {}) {
   registerAdminRoutes(app, ctx);
   registerPasswordRoutes(app, ctx);
 
-  app.get('/api/health', async () => {
+  app.get('/api/health', async (req) => {
+    const t0 = performance.now();
     await db.query('SELECT 1');
-    return { ok: true };
+    const ms = Math.round(performance.now() - t0);
+    return (req.query as Record<string, string>).db === '1' ? { ok: true, db_ms: ms, region: process.env.VERCEL_REGION || null } : { ok: true };
   });
 
   // Chỉ dev/test: đọc OTP đã "gửi" để thử nghiệm và chạy e2e.

@@ -39,6 +39,7 @@ export async function loadMe() {
 function navHTML(sec) {
   let items = NAVS[sec];
   if (sec === 'pos' && S.me.active_role === 'owner') items = [...items.slice(0, 3), ['/admin', 'Quản trị', 'settings']];
+  if (sec === 'admin' && !S.me.store?.menu_enabled) items = items.filter(([p]) => p !== '/admin/menu');
   return items.map(([p, t, i]) => `<button class="${S.path === p || (p !== '/' + sec && p.length > 4 && S.path.startsWith(p + '/')) ? 'active' : ''}" data-nav="${p}" ${S.path === p ? 'aria-current="page"' : ''}>${icon(i)}${t}</button>`).join('');
 }
 
@@ -190,8 +191,8 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 
 async function boot() {
   try {
-    S.config = await get('/api/auth/config');
-    await loadMe();
+    const [cfg] = await Promise.all([get('/api/auth/config'), loadMe()]);
+    S.config = cfg;
   } catch (e) {
     $('#app').innerHTML = `<div class="loginright" style="min-height:100vh"><div class="loginbox panel" style="text-align:center">${brand()}<h2 style="margin-top:20px">Không kết nối được máy chủ</h2><p class="sub">${esc(e.message)}</p><a class="btn full section" href="/">Thử lại</a></div></div>`;
     return;

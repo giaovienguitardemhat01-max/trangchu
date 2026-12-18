@@ -75,6 +75,10 @@ export function voucherDiscount(v, gross, lines, sideCats) {
   return { disc: v.value };
 }
 export const promoUntil = (store) => (store?.bonus_until ? new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date(store.bonus_until + 'T12:00:00+07:00')) : '');
+/** Điểm tích lũy: 10.000 đ đã nạp = 1 điểm (dùng để lên hạng). */
+export const POINT_VND = 10000;
+export const pointsOf = (vnd) => Math.floor((Number(vnd) || 0) / POINT_VND);
+export const fmtPts = (n) => new Intl.NumberFormat('vi-VN').format(n) + ' điểm';
 export const topupPresets = (store) => (store?.topup_presets?.length ? store.topup_presets : [1000000, 2000000, 5000000]);
 export const TIER_CLASS = ['', 'tier-silver', 'tier-gold', 'tier-diamond', 'tier-diamond', 'tier-diamond'];
 export const kindLabel = (k, short) => (short ? KIND_SHORT : KIND)[k] || k;
@@ -85,7 +89,7 @@ export const initials = (name) => esc(String(name || '?').trim().split(/\s+/).sl
 
 export function card({ name, code, balance, status, tier }, opts = {}) {
   return `<div class="card${status === 'locked' ? ' locked' : ''} ${tier ? TIER_CLASS[tier.level] || '' : ''}">
-    <div class="cardtop">${brand()}<span class="tiertag">${tier && tier.level ? 'HẠNG ' + esc(tier.name.toUpperCase()) : 'MEMBER CARD'}</span></div>
+    <div class="cardtop">${brand()}<span class="tiertag">${tier ? (tier.level ? 'HẠNG ' + esc(tier.name.toUpperCase()) : 'THÀNH VIÊN') + ' · ' + esc(fmtPts(pointsOf(tier.total_topup))) : 'MEMBER CARD'}</span></div>
     <div class="eyebrow" style="margin-top:26px">Số dư khả dụng</div>
     <div class="balrow"><div class="money" data-testid="card-balance">${balance == null ? '—' : money(balance)}</div>
     ${opts.topupBtn && status === 'active' ? `<button class="pill" data-nav="/app/topup">Nạp tiền ${icon('plus')}</button>` : ''}</div>

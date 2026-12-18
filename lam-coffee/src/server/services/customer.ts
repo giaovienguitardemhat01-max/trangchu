@@ -38,7 +38,7 @@ export async function getMe(ctx: Ctx, actor: Actor, csrf: string, authMethod = '
       google: google ? { masked: maskEmail(google.email), verified: !!google.verified_at } : null,
     },
     roles, active_role: actor.role, permissions: actor.role === 'customer' ? [] : permissions,
-    store: { name: store.name, support_phone: store.settings.support_phone, bonus_percent: activeBonusPercent(store.settings), bonus_until: store.settings.bonus_until ?? null, side_categories: sideCategoriesOf(store.settings), bonus_min_topup: store.settings.bonus_min_topup, self_pay_enabled: store.settings.self_pay_enabled, self_pay_max: store.settings.self_pay_max ?? store.settings.debit_max, topup_min: store.settings.topup_min, topup_max: store.settings.topup_max, topup_presets: presetsOf(store.settings), tiers: tiersOf(store.settings), bank_transfer: !!bankOf(store.settings) },
+    store: { name: store.name, support_phone: store.settings.support_phone, bonus_percent: activeBonusPercent(store.settings), bonus_until: store.settings.bonus_until ?? null, side_categories: sideCategoriesOf(store.settings), menu_enabled: !!store.settings.menu_enabled, bonus_min_topup: store.settings.bonus_min_topup, self_pay_enabled: store.settings.self_pay_enabled, self_pay_max: store.settings.self_pay_max ?? store.settings.debit_max, topup_min: store.settings.topup_min, topup_max: store.settings.topup_max, topup_presets: presetsOf(store.settings), tiers: tiersOf(store.settings), bank_transfer: !!bankOf(store.settings) },
     csrf_token: csrf,
   };
 }

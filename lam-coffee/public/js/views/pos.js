@@ -1,6 +1,6 @@
 import { S, render, actions, forms, inputs, changes, openModal, updateModal, closeModal, busy, field, cleanups, hooks } from '../core.js';
 import { get, post, newKey, ApiError } from '../api.js';
-import { esc, icon, money, toast, dt, kindLabel, methodLabel, statusChip, pager, num, KINDS, estimateBonus, topupPresets, voucherLabel, voucherCond, voucherDiscount } from '../ui.js';
+import { esc, icon, money, toast, dt, kindLabel, methodLabel, statusChip, pager, num, KINDS, estimateBonus, topupPresets, voucherLabel, voucherCond, voucherDiscount, pointsOf, fmtPts } from '../ui.js';
 import { startCamera, stopCamera } from '../camera.js';
 import { loadMenu, menuPicker, cartLines, cartTotal, cartOrder, clearCart, onCart, PICKER_OPTS } from '../menu.js';
 
@@ -25,7 +25,7 @@ export function posTitle() {
 
 export async function loadPos(path) {
   const p = P();
-  if (path === '/pos' && can('pos.debit')) { try { await loadMenu(true); } catch { /* vẫn nhập tiền tay được */ } }
+  if (path === '/pos' && can('pos.debit') && S.me.store?.menu_enabled) { try { await loadMenu(true); } catch { /* vẫn nhập tiền tay được */ } }
   if (path === '/pos' && S.me.store?.self_pay_enabled) { try { p.selfPays = (await get('/api/pos/self-payments')).items; } catch { /* bỏ qua */ } startSelfPayPoll(); }
   if (path === '/pos/history') p.history = await get(`/api/pos/history?page=${p.histPage}${p.histKind ? '&kind=' + p.histKind : ''}`);
   if ((path === '/pos' || path === '/pos/lookup') && p.checkout && !p.receipt) {
@@ -89,7 +89,7 @@ function identifyPanel(isLookup) {
 }
 
 function cardSummary(c) {
-  return `<div class="summary"><div><b>${esc(c.customer.display_name)}</b><br><small class="cardcode">${esc(c.card.code)}</small>${c.customer.phone_masked ? `<br><small>${esc(c.customer.phone_masked)}</small>` : ''}<br>${c.tier ? `<span class="chip tierchip lv${c.tier.level}">Hạng ${esc(c.tier.name)}</span> ` : ''}${statusChip(c.card.status)} ${c.debit_allowed ? '<span class="chip">Đã xác minh khách</span>' : '<span class="chip warn">Chưa xác minh</span>'}</div>
+  return `<div class="summary"><div><b>${esc(c.customer.display_name)}</b><br><small class="cardcode">${esc(c.card.code)}</small>${c.customer.phone_masked ? `<br><small>${esc(c.customer.phone_masked)}</small>` : ''}<br>${c.tier ? `<span class="chip tierchip lv${c.tier.level}">${esc(c.tier.name)} · ${fmtPts(pointsOf(c.tier.total_topup))}</span> ` : ''}${statusChip(c.card.status)} ${c.debit_allowed ? '<span class="chip">Đã xác minh khách</span>' : '<span class="chip warn">Chưa xác minh</span>'}</div>
     <div style="text-align:right"><small>Số dư hiện tại</small><div class="money balance-good" style="font-size:24px" data-testid="pos-balance">${money(c.balance)}</div></div></div>
     <p class="sub" id="coLeft" aria-live="off"></p>`;
 }
@@ -143,7 +143,7 @@ export function posView() {
       <p class="sub section">Không dùng chung tài khoản nhân viên. Đăng xuất khi hết ca.</p><button class="btn alt full section" data-action="changePw">Đổi mật khẩu</button><button class="btn ghost full section" data-action="logout">Đăng xuất</button></div></div>`;
   }
   const isLookup = S.path === '/pos/lookup';
-  const picker = !isLookup && p.mode === 'DEBIT' && can('pos.debit') && !p.receipt ? menuPicker('pos', PICKER_OPTS.pos) : '';
+  const picker = S.me.store?.menu_enabled && !isLookup && p.mode === 'DEBIT' && can('pos.debit') && !p.receipt ? menuPicker('pos', PICKER_OPTS.pos) : '';
   return `${picker}<div class="grid${p.checkout || p.receipt ? ' hasco' : ''}${picker ? ' section' : ''}">${identifyPanel(isLookup)}${txPanel(isLookup)}</div>${selfPayPanel()}`;
 }
 
