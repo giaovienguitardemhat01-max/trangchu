@@ -197,7 +197,7 @@ button,input,select,textarea{font-family:inherit}
 @media(max-width:760px){.lpromogrid{grid-template-columns:1fr}}
 
 .ownerquick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:16px}
-@media(max-width:760px){.ownerquick{grid-template-columns:1fr 1fr}.ownerquick .btn.ghost{grid-column:1/-1}}
+@media(max-width:760px){.ownerquick{grid-template-columns:1fr 1fr}.ownerquick .btn.ghost{grid-column:auto}}
 
 .smallprint{margin:-4px 0 10px;font-size:12px;color:var(--muted)}
 .smallprint summary{cursor:pointer;padding:6px 0;min-height:32px}
@@ -307,3 +307,19 @@ button,input,select,textarea{font-family:inherit}
 .voucher .vval{font-weight:800;color:#32633b;font-size:18px;min-width:96px;white-space:nowrap}
 .voucher.off{opacity:.55}
 .vsoon{color:var(--danger)}
+/* Trang chủ khách gọn: 2 nút lớn */
+.bigacts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+.bigacts.one{grid-template-columns:1fr}
+.bigacts .btn{min-height:76px;justify-content:flex-start;gap:12px;text-align:left;font-size:15px;border-radius:16px}
+.bigacts .btn span{display:flex;flex-direction:column;line-height:1.25}
+.bigacts .btn small{font-weight:500;font-size:11px;opacity:.8}
+.topuptable{margin-top:8px}
+/* Cài đặt gập/mở */
+.setsec{margin-top:14px}
+.setsec>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:10px;padding:16px 18px;background:var(--white);border:1px solid var(--line);border-radius:16px;font-weight:750;font-size:16px;box-shadow:var(--shadow)}
+.setsec>summary::-webkit-details-marker{display:none}
+.setsec>summary:after{content:'▾';margin-left:auto;color:var(--muted);transition:transform .15s}
+.setsec[open]>summary{border-radius:16px 16px 0 0;border-bottom:0}
+.setsec[open]>summary:after{transform:rotate(180deg)}
+.setsec>.panel{border-radius:0 0 16px 16px;border-top:1px dashed var(--line)}
+.adv>summary{cursor:pointer;font-weight:700;color:var(--coffee);padding:6px 0}

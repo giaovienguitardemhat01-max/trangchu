@@ -90,22 +90,20 @@ test.describe.serial('Luồng nghiệp vụ LAM COFFEE', () => {
     await expect(customer.page.getByTestId('card-balance')).toHaveText(balanceText('305.000'));
   });
 
-  test('T10/T11 qua UI: yêu cầu nạp 200.000 không đổi số dư; quầy xác nhận => 505.000', async () => {
+  test('T10/T11 qua UI: trang nạp chỉ hướng dẫn (không tự cộng tiền); quầy nạp 200.000 => 505.000', async () => {
     const p = customer.page;
-    await p.click('.mobilebar [data-nav="/app/topup"]');
-    await p.click('[data-action=presetTopup][data-v="200000"]');
-    await p.click('form[data-form=topupRequest] button[type=submit]');
-    await expect(p.locator('#modal-title')).toHaveText('Yêu cầu nạp tiền tại quầy');
-    await p.click('[data-action=closeModal]');
+    await p.click('.mobilebar [data-nav="/app"]');
+    await p.click('.card [data-nav="/app/topup"]');
+    await expect(p.locator('.topuptable')).toBeVisible();
+    await expect(p.locator('form[data-form=topupRequest]')).toHaveCount(0);
     await p.click('.mobilebar [data-nav="/app"]');
     await expect(p.getByTestId('card-balance')).toHaveText(balanceText('305.000'));
-    await expect(p.getByText('yêu cầu nạp đang chờ')).toBeVisible();
 
     await staff.page.click('[data-action=nextTx]');
     const { payload } = await openQr(p);
     await staffScan(staff.page, payload);
     await staff.page.click('[data-action=posMode][data-mode=TOPUP]');
-    await staff.page.click('[data-action=useRequest]');
+    await staff.page.click('[data-action=preset][data-v="200000"]');
     await expect(staff.page.locator('#amountInfo')).toContainText('505.000');
     await staff.page.click('#confirmBtn');
     await expect(staff.page.locator('#modal-title')).toHaveText('Xác nhận đã nhận tiền');
