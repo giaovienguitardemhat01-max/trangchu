@@ -44,6 +44,8 @@ console.log('Giao diện gọn:', jsName, (jsFile.contents.length / 1024).toFixe
 await writeFile(path.join(out, 'package.json'), JSON.stringify({ name: 'lam-coffee', private: true, type: 'module', engines: { node: '>=20' } }, null, 2));
 const csp = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; media-src 'self' blob:; worker-src 'self'; manifest-src 'self'; frame-ancestors 'none'; form-action 'self' https://accounts.google.com";
 await writeFile(path.join(out, 'vercel.json'), JSON.stringify({
+  // Singapore: gần database Neon và gần khách ở Việt Nam (mỗi truy vấn ~vài ms thay vì ~220ms từ Mỹ).
+  regions: ['sin1'],
   functions: { 'api/index.mjs': { includeFiles: '{migrations,public}/**', maxDuration: 15 } },
   rewrites: [
     { source: '/api/(.*)', destination: '/api/index.mjs' },
