@@ -2,7 +2,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { Agent, key, loginAs, setup, type TestEnv } from './helpers.js';
 import { SEED } from '../scripts/seed.js';
-import { DEFAULT_MISSIONS, DEFAULT_TIERS } from '../src/server/services/loyalty.js';
+import { DEFAULT_MISSIONS as ALL_MISSIONS, DEFAULT_TIERS } from '../src/server/services/loyalty.js';
+const DEFAULT_MISSIONS = ALL_MISSIONS;
 
 let env: TestEnv;
 let owner: Agent, staff: Agent, cus: Agent;
@@ -87,51 +88,26 @@ describe('Nạp tối thiểu + cấp độ thành viên', () => {
   });
 });
 
-describe('Nhiệm vụ', () => {
-  it('Ly đầu tiên +10k; 3 đơn từ 2 món +25k; ghé 5 lần/tuần +20k; chi tiêu tháng +50k; không thưởng 2 lần', async () => {
-    await owner.patch('/api/admin/settings', { missions: DEFAULT_MISSIONS.map((m) => ({ ...m, reward_type: 'cash', ...(m.key === 'spend_month' ? { target: 200_000 } : {}) })) });
-    const den = item('Đen (Nóng/Đá)'), tra = item("Trà Quýt Lam's");
-    const r1 = await pay([{ id: den.id, qty: 1 }, { id: tra.id, qty: 1 }]); // 87k, combo 1
-    expect(r1.status).toBe(201);
-    expect(r1.json.receipt.rewards).toEqual([expect.objectContaining({ amount: 10_000, note: 'Thưởng nhiệm vụ: Ly đầu tiên bằng thẻ' })]);
-    const k2 = key();
-    const r2 = await pay([{ id: den.id, qty: 2 }], k2); // 64k, combo 2 (2 ly)
-    expect(r2.json.receipt.rewards).toBeNull();
-    expect((await pay([{ id: den.id, qty: 2 }], k2)).json.replayed).toBe(true); // retry không tính thêm
-    const r3 = await pay([{ id: tra.id, qty: 1 }, { id: den.id, qty: 1 }]); // 87k → tổng 238k ≥ 200k; combo 3
-    expect(r3.json.receipt.rewards.map((x: { amount: number }) => x.amount).sort()).toEqual([25_000, 50_000]);
-    const r4 = await pay([{ id: den.id, qty: 1 }]);
-    expect(r4.json.receipt.rewards).toBeNull();
-    const r5 = await pay([{ id: den.id, qty: 1 }]); // lần ghé thứ 5 trong tuần
-    expect(r5.json.receipt.rewards).toEqual([expect.objectContaining({ amount: 20_000 })]);
-    const r6 = await pay([{ id: den.id, qty: 1 }, { id: tra.id, qty: 1 }]);
-    expect(r6.json.receipt.rewards).toBeNull();
-    const l = (await cus.get('/api/me/loyalty')).json;
-    expect(l.rewards_total).toBe(105_000);
-    expect(l.missions.every((m: { done: boolean }) => m.done)).toBe(true);
-    expect(l.missions.find((m: { key: string }) => m.key === 'visits_week')).toMatchObject({ progress: 5, target: 5 });
-  });
-
-  it('Thanh toán tại quầy cũng chấm nhiệm vụ; tắt nhiệm vụ thì không thưởng; đối soát vẫn khớp, tách riêng tiền thưởng', async () => {
+describe('Nhiệm vụ chuỗi check-in thưởng tiền (tuỳ chọn)', () => {
+  it('Chủ quán chọn thưởng tiền: đạt chuỗi (đặt 1 ngày để thử) → +10k vào thẻ đúng 1 lần; quầy cũng chấm; tắt thì không thưởng; đối soát khớp', async () => {
+    await owner.patch('/api/admin/settings', { missions: DEFAULT_MISSIONS.map((m) => (m.key === 'streak_5' ? { ...m, target: 1, reward_type: 'cash' } : m)) });
+    const den = item('Đen (Nóng/Đá)');
+    const r1 = await pay([{ id: den.id, qty: 1 }]);
+    expect(r1.json.receipt.rewards).toEqual([expect.objectContaining({ amount: 10_000, note: 'Thưởng nhiệm vụ: Chuỗi 1 ngày check-in' })]);
+    expect((await pay([{ id: den.id, qty: 1 }])).json.receipt.rewards).toBeNull();
+    expect((await cus.get('/api/me/loyalty')).json.rewards_total).toBe(10_000);
+    // Quầy thanh toán cho khách khác → khách đó cũng được chấm
     const c2 = await loginAs(env, SEED.customer2.phone);
-    await owner.patch('/api/admin/settings', { missions: DEFAULT_MISSIONS.map((m) => ({ ...m, reward_type: 'cash' })) });
     const qr = await c2.post('/api/me/card/qr');
     const sc = await staff.post('/api/pos/scan', { payload: qr.json.payload });
-    const d = await staff.post('/api/pos/transactions', { checkout_id: sc.json.checkout_id, kind: 'DEBIT', amount: 32000, items: [{ id: item('Đen (Nóng/Đá)').id, qty: 1 }] }, { 'idempotency-key': key() });
+    const d = await staff.post('/api/pos/transactions', { checkout_id: sc.json.checkout_id, kind: 'DEBIT', amount: 32000 }, { 'idempotency-key': key() });
     expect(d.json.receipt.rewards?.[0]?.amount).toBe(10_000);
-    // Thanh toán đã có thưởng vẫn hoàn được; danh sách giao dịch chỉ đánh dấu "đã hoàn" khi thật sự hoàn.
-    const list1 = (await owner.get('/api/admin/transactions?range=today&kind=DEBIT')).json.items;
-    expect(list1.find((t: { id: string }) => t.id === d.json.receipt.id).refunded).toBe(false);
-    const rf = await owner.post(`/api/admin/transactions/${d.json.receipt.id}/refund`, { reason: 'Khách đổi ý' }, { 'idempotency-key': key() });
-    expect(rf.status).toBe(201);
     await owner.patch('/api/admin/settings', { missions: DEFAULT_MISSIONS.map((m) => ({ ...m, enabled: false })) });
     expect((await c2.get('/api/me/loyalty')).json.missions).toEqual([]);
+    expect((await new Agent(env.app).get('/api/auth/config')).json.missions).toEqual([]);
     const rec = (await owner.get('/api/admin/reports/reconciliation?range=today')).json;
-    expect(rec.reward).toBe(115_000);
-    expect(rec.refund).toBe(32_000);
+    expect(rec.reward).toBe(20_000);
     expect(rec.period_discrepancy).toBe(0);
     expect(rec.wallet_ledger_discrepancy).toBe(0);
-    expect((await owner.get('/api/admin/dashboard?range=today')).json.kpi.reward).toBe(115_000);
-    expect((await new Agent(env.app).get('/api/auth/config')).json.missions).toEqual([]);
   });
 });

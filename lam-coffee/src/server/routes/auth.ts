@@ -21,7 +21,7 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: Ctx) {
     bonus_percent: activeBonusPercent(store.settings), bonus_until: store.settings.bonus_until ?? null, bonus_min_topup: store.settings.bonus_min_topup, self_pay_enabled: store.settings.self_pay_enabled,
     topup_min: store.settings.topup_min, topup_presets: presetsOf(store.settings), tiers: tiersOf(store.settings),
     menu_enabled: !!store.settings.menu_enabled,
-    missions: missionsOf(store.settings).filter((m) => m.enabled && (m.key !== 'combo_month' || store.settings.menu_enabled)).map((m) => ({ key: m.key, reward: m.reward, ...missionText(m) })),
+    missions: missionsOf(store.settings).filter((m) => m.enabled).map((m) => ({ key: m.key, reward: m.reward, ...missionText(m) })),
     google: !!googleEnabled(ctx), google_mode: googleEnabled(ctx) || null,
     otp_provider: ctx.otp.name, env: ctx.cfg.env, dev: ctx.cfg.env !== 'production',
     password_login: true, otp_login: ctx.cfg.otpLogin,

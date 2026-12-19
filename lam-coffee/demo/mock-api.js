@@ -169,7 +169,7 @@ const inRange = (iso, r) => { const d = localDay(iso); return d >= r.from && d <
 const sum = (arr, k) => arr.filter((t) => t.kind === k).reduce((a, t) => a + t.amount, 0);
 // ---- Cấp độ & nhiệm vụ (giống máy chủ) ----
 const DEFAULT_TIERS = [{ name: 'Thành viên', min_topup: 0, extra_percent: 0 }, { name: 'Bạc', min_topup: 3000000, extra_percent: 2 }, { name: 'Vàng', min_topup: 10000000, extra_percent: 3 }, { name: 'Kim cương', min_topup: 30000000, extra_percent: 5 }];
-const DEFAULT_MISSIONS = [{ key: 'first_purchase', enabled: true, reward: 10000, reward_type: 'voucher', min_order: 50000, valid_days: 7 }, { key: 'visits_week', enabled: true, target: 5, reward: 20000, reward_type: 'voucher', min_order: 80000, valid_days: 7 }, { key: 'spend_month', enabled: true, target: 1000000, reward: 50000, reward_type: 'voucher', min_order: 150000, valid_days: 14 }, { key: 'combo_month', enabled: true, target: 3, min_items: 2, reward: 25000, reward_type: 'side', percent: 50, min_order: 0, valid_days: 7 }];
+const DEFAULT_MISSIONS = [{ key: 'streak_5', enabled: true, target: 5, reward: 10000, reward_type: 'voucher', min_order: 40000, valid_days: 7 }, { key: 'streak_10', enabled: true, target: 10, reward: 20000, reward_type: 'voucher', min_order: 60000, valid_days: 7 }, { key: 'streak_15', enabled: true, target: 15, reward: 30000, reward_type: 'voucher', min_order: 80000, valid_days: 10 }, { key: 'streak_30', enabled: true, target: 30, reward: 60000, reward_type: 'voucher', min_order: 100000, valid_days: 14 }];
 const DEFAULT_PRESETS = [1000000, 2000000, 5000000];
 const BANKS = [['970436', 'Vietcombank'], ['970415', 'VietinBank'], ['970418', 'BIDV'], ['970405', 'Agribank'], ['970407', 'Techcombank'], ['970422', 'MB Bank'], ['970416', 'ACB'], ['970432', 'VPBank'], ['970423', 'TPBank'], ['970403', 'Sacombank'], ['970441', 'VIB'], ['970443', 'SHB'], ['970437', 'HDBank'], ['970448', 'OCB'], ['970426', 'MSB'], ['970440', 'SeABank'], ['970431', 'Eximbank'], ['970449', 'LPBank']].map(([bin, name]) => ({ bin, name }));
 const bankOf = () => { const s = D.store.settings; if (!s.bank_bin || !s.bank_account) return null; return { bank_bin: s.bank_bin, bank_account: s.bank_account, bank_holder: s.bank_holder || '', bank_name: BANKS.find((b) => b.bin === s.bank_bin)?.name || s.bank_bin }; };
@@ -189,12 +189,7 @@ const missionsOf = () => DEFAULT_MISSIONS.map((d) => ({ ...d, ...((D.store.setti
 const fmtN = (n) => new Intl.NumberFormat('vi-VN').format(n);
 const rewardText = (m) => (m.reward_type === 'cash' ? `+${fmtN(m.reward)} đ vào thẻ` : m.reward_type === 'side' ? `Voucher giảm ${m.percent}% món ăn kèm (tối đa ${fmtN(m.reward)} đ) · dùng trong ${m.valid_days} ngày` : `Voucher giảm ${fmtN(m.reward)} đ${m.min_order ? ` cho đơn từ ${fmtN(m.min_order)} đ` : ''} · dùng trong ${m.valid_days} ngày`);
 function missionText(m) { return { ...missionTitle(m), reward_text: rewardText(m) }; }
-function missionTitle(m) {
-  if (m.key === 'first_purchase') return { title: 'Ly đầu tiên bằng thẻ', desc: 'Thanh toán lần đầu bằng thẻ LAM', period: 'Một lần' };
-  if (m.key === 'visits_week') return { title: `Ghé quán ${m.target} lần trong tuần`, desc: `Thanh toán bằng thẻ ${m.target} lần trong một tuần (thứ Hai – Chủ nhật)`, period: 'Mỗi tuần' };
-  if (m.key === 'spend_month') return { title: `Chi tiêu ${fmtN(m.target)} đ trong tháng`, desc: `Tổng thanh toán bằng thẻ trong tháng đạt ${fmtN(m.target)} đ`, period: 'Mỗi tháng' };
-  return { title: `${m.target} đơn từ ${m.min_items} món trong tháng`, desc: `Gọi từ ${m.min_items} món trở lên trong một lần thanh toán, ${m.target} lần trong tháng`, period: 'Mỗi tháng' };
-}
+function missionTitle(m) { return { title: `Chuỗi ${m.target} ngày check-in`, desc: `Thanh toán bằng thẻ ${m.target} ngày liên tiếp (mỗi ngày ít nhất 1 lần)`, period: 'Mỗi chuỗi' }; }
 function tierFor(total) {
   const ts = [...tiersOf()].sort((a, b) => a.min_topup - b.min_topup); let i = 0; ts.forEach((t, k) => { if (total >= t.min_topup) i = k; });
   const n = ts[i + 1];
@@ -229,24 +224,19 @@ function topupBonus(amount, before) {
   const pct = base + (tier.extra_percent || 0);
   return { amount: pct ? Math.floor((amount * pct) / 100) : 0, percent: pct, base, tier };
 }
-function periodKeys() {
-  const d = new Date(new Date().toLocaleString('en-US', { timeZone: TZ }));
-  const day = (d.getDay() + 6) % 7; const ws = new Date(d); ws.setHours(0, 0, 0, 0); ws.setDate(d.getDate() - day);
-  const ms = new Date(d.getFullYear(), d.getMonth(), 1);
-  return { week: 'W' + ws.toDateString(), month: `${d.getFullYear()}-${d.getMonth() + 1}`, ws, ms };
+function walletStreak(wid) {
+  const dayKey = (iso) => new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(new Date(iso));
+  const dates = [...new Set(D.txs.filter((t) => t.wallet_id === wid && t.kind === 'DEBIT' && !D.txs.some((r) => r.original_tx_id === t.id && r.kind === 'REFUND')).map((t) => dayKey(t.created_at)))].sort().reverse();
+  const day = (k) => Math.round(Date.parse(k + 'T00:00:00Z') / 86400000); const today = dayKey(new Date().toISOString());
+  if (!dates.length || day(today) - day(dates[0]) > 1) return { days: 0, start: null, today: false };
+  let n = 1, start = dates[0];
+  for (let i = 1; i < dates.length && day(dates[i - 1]) - day(dates[i]) === 1; i++) { n++; start = dates[i]; }
+  return { days: n, start, today: day(dates[0]) === day(today) };
 }
-const localDate = (iso) => new Date(new Date(iso).toLocaleString('en-US', { timeZone: TZ }));
 function missionProgress(wid) {
   D.missionDone ||= [];
-  const per = periodKeys();
-  const debits = D.txs.filter((t) => t.wallet_id === wid && t.kind === 'DEBIT' && !D.txs.some((r) => r.original_tx_id === t.id && r.kind === 'REFUND'));
-  const wk = debits.filter((t) => localDate(t.created_at) >= per.ws); const mo = debits.filter((t) => localDate(t.created_at) >= per.ms);
-  return missionsOf().filter((m) => m.enabled).map((m) => {
-    const period = m.key === 'first_purchase' ? 'once' : m.key === 'visits_week' ? per.week : per.month;
-    const progress = m.key === 'first_purchase' ? Math.min(1, debits.length) : m.key === 'visits_week' ? wk.length : m.key === 'spend_month' ? mo.reduce((s, t) => s + t.amount, 0) : mo.filter((t) => t.items && t.items.reduce((s, l) => s + l.qty, 0) >= (m.min_items || 2)).length;
-    const target = m.key === 'first_purchase' ? 1 : m.target;
-    return { ...m, ...missionText(m), period_key: period, progress: Math.min(progress, target), target, done: D.missionDone.some((x) => x.wallet_id === wid && x.key === m.key && x.period === period) };
-  });
+  const st = walletStreak(wid); const period = 'streak:' + (st.start || 'none');
+  return missionsOf().filter((m) => m.enabled).map((m) => ({ ...m, ...missionText(m), period_key: period, progress: Math.min(st.days, m.target), target: m.target, done: !!st.start && D.missionDone.some((x) => x.wallet_id === wid && x.key === m.key && x.period === period) }));
 }
 function awardMissions(wallet, actor, debit, key, hash) {
   for (const m of missionProgress(wallet.id)) {
@@ -466,7 +456,7 @@ on('GET', /^\/api\/me\/loyalty$/, () => {
   const a = actor(); const w = walletOfUser(a.userId);
   D.missionDone ||= [];
   const mine = D.missionDone.filter((x) => x.wallet_id === w.id);
-  return { tier: tierFor(totalTopup(w.id)), tiers: tiersOf(), bonus_percent: activePct(), bonus_until: D.store.settings.bonus_until || null, missions: missionProgress(w.id), rewards_total: mine.reduce((s, x) => s + x.reward, 0), rewards_count: mine.length, vouchers: walletVouchers(w.id, true) };
+  return { streak: walletStreak(w.id), tier: tierFor(totalTopup(w.id)), tiers: tiersOf(), bonus_percent: activePct(), bonus_until: D.store.settings.bonus_until || null, missions: missionProgress(w.id), rewards_total: mine.reduce((s, x) => s + x.reward, 0), rewards_count: mine.length, vouchers: walletVouchers(w.id, true) };
 });
 on('POST', /^\/api\/me\/pay$/, (b, _q, _m, h) => {
   const a = actor(); const key = h['idempotency-key'];
@@ -771,7 +761,7 @@ on('PATCH', /^\/api\/admin\/settings$/, (b) => {
     if (ts[0].min_topup !== 0) fail('VALIDATION', 'Cấp độ đầu tiên phải bắt đầu từ 0 đ.');
     s.tiers = ts;
   }
-  if (has('missions')) s.missions = DEFAULT_MISSIONS.map((d) => { const x = (b.missions || []).find((m) => m.key === d.key) || d; const r = Number(x.reward ?? d.reward); if (!Number.isSafeInteger(r) || r < 1000 || r > 1000000) fail('VALIDATION', 'Tiền thưởng nhiệm vụ (1.000 – 1.000.000 đ) không hợp lệ.'); const rt = x.reward_type === 'cash' ? 'cash' : x.reward_type === 'side' ? 'side' : 'voucher'; const pc = Number(x.percent ?? d.percent ?? 50); const mo = Number(x.min_order ?? d.min_order) || 0; const vd = Number(x.valid_days ?? d.valid_days); if (rt === 'voucher' && (!Number.isInteger(vd) || vd < 1 || vd > 365)) fail('VALIDATION', 'Số ngày hạn dùng voucher (1 – 365) không hợp lệ.'); if (rt === 'voucher' && mo && mo <= r) fail('VALIDATION', 'Đơn tối thiểu phải lớn hơn giá trị voucher.'); return { ...d, enabled: x.enabled !== false, reward: r, reward_type: rt, percent: rt === 'side' ? pc : undefined, min_order: rt === 'side' ? 0 : mo, valid_days: vd, ...(d.target ? { target: Number(x.target ?? d.target) || d.target } : {}), ...(d.min_items ? { min_items: Number(x.min_items ?? d.min_items) || d.min_items } : {}) }; });
+  if (has('missions')) s.missions = DEFAULT_MISSIONS.map((d) => { const x = (b.missions || []).find((m) => m.key === d.key) || d; const r = Number(x.reward ?? d.reward); if (!Number.isSafeInteger(r) || r < 1000 || r > 1000000) fail('VALIDATION', 'Tiền thưởng nhiệm vụ (1.000 – 1.000.000 đ) không hợp lệ.'); const rt = x.reward_type === 'cash' ? 'cash' : x.reward_type === 'side' ? 'side' : 'voucher'; const pc = Number(x.percent ?? d.percent ?? 50); const mo = Number(x.min_order ?? d.min_order) || 0; const vd = Number(x.valid_days ?? d.valid_days); if (rt === 'voucher' && (!Number.isInteger(vd) || vd < 1 || vd > 365)) fail('VALIDATION', 'Số ngày hạn dùng voucher (1 – 365) không hợp lệ.'); if (rt === 'voucher' && mo && mo <= r) fail('VALIDATION', 'Đơn tối thiểu phải lớn hơn giá trị voucher.'); return { ...d, enabled: x.enabled !== false, reward: r, reward_type: rt, percent: rt === 'side' ? pc : undefined, min_order: rt === 'side' ? 0 : mo, valid_days: vd, target: (() => { const t = Number(x.target ?? d.target); if (!Number.isInteger(t) || t < 1 || t > 90) fail('VALIDATION', 'Số ngày của chuỗi (1 – 90) không hợp lệ.'); return t; })() }; });
   if (b.name && String(b.name).trim()) D.store.name = String(b.name).trim().slice(0, 60);
   audit('settings.updated', a.userId);
   return { name: D.store.name, timezone: TZ, settings: effSettings(), banks: BANKS, bank: bankOf(), policies: { online_topup: 'phase2', promotions: 'pending_approval', expiry: 'pending_approval', cash_refund: 'pending_approval' } };

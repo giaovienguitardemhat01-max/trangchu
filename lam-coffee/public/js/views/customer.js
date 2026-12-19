@@ -376,11 +376,13 @@ function loyaltyPanels(L) {
     ${t.next ? `<div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pctNext}"><span style="width:${pctNext}%"></span></div><p class="sub">Còn <b>${fmtPts(Math.ceil(t.next.remaining / 10000))}</b> (nạp thêm ${money(t.next.remaining)}) để lên hạng <b>${esc(t.next.name)}</b> · tặng thêm ${t.next.extra_percent}%.</p>` : '<p class="sub">Bạn đang ở hạng cao nhất. Cảm ơn bạn đã đồng hành cùng LAM!</p>'}
     <div class="tierlist">${L.tiers.map((x, i) => `<div class="${x.name === t.name ? 'on' : ''}"><b>${esc(x.name)}</b><small>${x.min_topup ? 'từ ' + fmtPts(pointsOf(x.min_topup)) : 'khi mở thẻ'}</small><small>${x.extra_percent ? '+' + x.extra_percent + '% khi nạp' : (i ? '' : 'ưu đãi chung')}</small></div>`).join('')}</div></div>`;
   const ms = L.missions || [];
-  const missionPanel = ms.length ? `<div class="panel"><div class="headrow"><h2>Nhiệm vụ</h2>${L.rewards_total ? `<span class="chip">Đã nhận ${money(L.rewards_total)}</span>` : ''}</div>
-    ${ms.map((m) => { const pc = Math.round((m.progress / m.target) * 100); const money1 = m.key === 'spend_month'; return `<div class="mission${m.done ? ' done' : ''}"><div class="mtop"><div><b>${esc(m.title)}</b><br><small>${esc(m.period)} · ${esc(m.desc)}</small></div><span class="mreward">${m.done ? '✓ Đã nhận' : m.reward_type === 'cash' ? '+' + money(m.reward) : m.reward_type === 'side' ? '🎁 −' + m.percent + '% món kèm' : '🎁 −' + money(m.reward)}</span></div>
-      <div class="progress"><span style="width:${pc}%"></span></div><small class="mcount">${money1 ? `${money(m.progress)} / ${money(m.target)}` : `${m.progress} / ${m.target}`} · ${esc(m.reward_text || '')}</small></div>`; }).join('')}
+  const st = L.streak || { days: 0, today: false };
+  const missionPanel = ms.length ? `<div class="panel"><div class="headrow"><h2>Chuỗi check-in</h2>${L.rewards_total ? `<span class="chip">Đã nhận ${money(L.rewards_total)}</span>` : ''}</div>
+    <div class="streakbox"><div class="sfire">🔥 <b>${st.days}</b> ngày liên tiếp</div><small>${st.today ? '✓ Hôm nay đã check-in' : st.days ? 'Hôm nay chưa check-in: thanh toán bằng thẻ hôm nay để giữ chuỗi' : 'Thanh toán bằng thẻ hôm nay để bắt đầu chuỗi'}</small></div>
+    ${ms.map((m) => { const pc = Math.round((m.progress / m.target) * 100); const money1 = false; return `<div class="mission${m.done ? ' done' : ''}"><div class="mtop"><div><b>${esc(m.title)}</b><br><small>${esc(m.period)} · ${esc(m.desc)}</small></div><span class="mreward">${m.done ? '✓ Đã nhận' : m.reward_type === 'cash' ? '+' + money(m.reward) : m.reward_type === 'side' ? '🎁 −' + m.percent + '% món kèm' : '🎁 −' + money(m.reward)}</span></div>
+      <div class="progress"><span style="width:${pc}%"></span></div><small class="mcount">${money1 ? `${money(m.progress)} / ${money(m.target)}` : `${m.progress} / ${m.target} ngày`} · ${esc(m.reward_text || '')}</small></div>`; }).join('')}
     ${voucherList(L.vouchers)}
-    <div class="notice">Hoàn thành nhiệm vụ là nhận thưởng ngay. Voucher dùng khi thanh toán tại quầy (đưa mã QR thẻ) hoặc khi tự thanh toán bằng mã QR quán, trước ngày hết hạn.</div></div>` : '';
+    <div class="notice">Mỗi ngày có thanh toán bằng thẻ (tại quầy hoặc quét QR quán) = 1 ngày check-in. Bỏ lỡ 1 ngày là chuỗi bắt đầu lại. Đạt mốc là nhận voucher ngay; dùng voucher khi thanh toán, trước ngày hết hạn.</div></div>` : '';
   return `<div class="grid section">${tierPanel}${missionPanel}</div>`;
 }
 

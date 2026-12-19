@@ -2,7 +2,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { Agent, key, loginAs, setup, type TestEnv } from './helpers.js';
 import { SEED } from '../scripts/seed.js';
-import { DEFAULT_MISSIONS } from '../src/server/services/loyalty.js';
+import { DEFAULT_MISSIONS as ALL_MISSIONS } from '../src/server/services/loyalty.js';
+const DEFAULT_MISSIONS = ALL_MISSIONS;
 
 let env: TestEnv;
 let owner: Agent, staff: Agent, cus: Agent;
@@ -14,7 +15,8 @@ beforeAll(async () => {
   env = await setup();
   owner = await loginAs(env, SEED.owner.phone); staff = await loginAs(env, SEED.staff.phone); cus = await loginAs(env, SEED.customer.phone);
   menu = (await staff.get('/api/menu')).json.items;
-  await owner.patch('/api/admin/settings', { missions: DEFAULT_MISSIONS });
+  // Thử nhanh: chuỗi 1 ngày → voucher 10k cho đơn từ 50k.
+  await owner.patch('/api/admin/settings', { missions: DEFAULT_MISSIONS.map((m) => (m.key === 'streak_5' ? { ...m, target: 1, min_order: 50000 } : m)) });
   await owner.patch('/api/admin/settings', { menu_enabled: true });
 });
 afterAll(async () => { await env.app.close(); });
@@ -22,13 +24,13 @@ beforeEach(() => { Object.values(env.ctx.limits).forEach((l) => l.reset()); });
 
 describe('Voucher từ nhiệm vụ', () => {
   let vId: string;
-  it('Hoàn thành "Ly đầu tiên" → nhận voucher 10k (đơn từ 50k, hạn 7 ngày), KHÔNG cộng tiền', async () => {
+  it('Đạt chuỗi check-in → nhận voucher 10k (đơn từ 50k, hạn 7 ngày), KHÔNG cộng tiền', async () => {
     const before = await bal();
     const den = item('Đen (Nóng/Đá)');
     const r = await cus.post('/api/me/pay', { amount: 32000, items: [{ id: den.id, qty: 1 }] }, { 'idempotency-key': key() });
     expect(r.status).toBe(201);
     expect(r.json.receipt.rewards).toBeNull();
-    expect(r.json.receipt.vouchers_earned).toEqual([expect.objectContaining({ title: 'Ly đầu tiên bằng thẻ', value: 10000, min_order: 50000 })]);
+    expect(r.json.receipt.vouchers_earned).toEqual([expect.objectContaining({ title: 'Chuỗi 1 ngày check-in', value: 10000, min_order: 50000 })]);
     const exp = new Date(r.json.receipt.vouchers_earned[0].expires_at).getTime();
     expect(Math.round((exp - Date.now()) / 86400000)).toBe(7);
     expect(await bal()).toBe(before - 32000);
@@ -46,7 +48,7 @@ describe('Voucher từ nhiệm vụ', () => {
     const k = key();
     const r = await cus.post('/api/me/pay', { amount: 77000, items: [{ id: den.id, qty: 1 }, { id: tra.id, qty: 1 }], voucher_id: vId }, { 'idempotency-key': k });
     expect(r.status).toBe(201);
-    expect(r.json.receipt).toMatchObject({ amount: 77000, discount: 10000, voucher_used: { title: 'Ly đầu tiên bằng thẻ', value: 10000 } });
+    expect(r.json.receipt).toMatchObject({ amount: 77000, discount: 10000, voucher_used: { title: 'Chuỗi 1 ngày check-in', value: 10000 } });
     expect(await bal()).toBe(before - 77000);
     expect((await cus.post('/api/me/pay', { amount: 77000, items: [{ id: den.id, qty: 1 }, { id: tra.id, qty: 1 }], voucher_id: vId }, { 'idempotency-key': k })).json.replayed).toBe(true);
     expect((await cus.post('/api/me/pay', { amount: 77000, items: [{ id: den.id, qty: 1 }, { id: tra.id, qty: 1 }], voucher_id: vId }, { 'idempotency-key': key() })).json.error.code).toBe('VOUCHER_INVALID');
@@ -54,9 +56,10 @@ describe('Voucher từ nhiệm vụ', () => {
   });
 
   it('Voucher món ăn kèm (giảm 50%, tối đa 25k): quầy thấy sau khi quét QR; cần có món ăn kèm; khách khác không dùng được', async () => {
-    // Nhiệm vụ "3 đơn từ 2 món" (đã có 1 đơn 2 món ở trên) → voucher món ăn kèm
+    // Chủ quán đặt chuỗi 10 ngày (thử: 1 ngày) thưởng voucher món ăn kèm → thanh toán tiếp để nhận
+    await owner.patch('/api/admin/settings', { menu_enabled: true, missions: DEFAULT_MISSIONS.map((m) => (m.key === 'streak_5' ? { ...m, target: 1, min_order: 50000 } : m.key === 'streak_10' ? { ...m, target: 1, reward_type: 'side', percent: 50, reward: 25000 } : m)) });
     const den = item('Đen (Nóng/Đá)'), pizza = item('Bánh pizza');
-    for (let i = 0; i < 2; i++) await cus.post('/api/me/pay', { amount: 64000, items: [{ id: den.id, qty: 2 }] }, { 'idempotency-key': key() });
+    await cus.post('/api/me/pay', { amount: 64000, items: [{ id: den.id, qty: 2 }] }, { 'idempotency-key': key() });
     const v2 = (await cus.get('/api/me/loyalty')).json.vouchers.find((v: { usable: boolean }) => v.usable);
     expect(v2).toMatchObject({ kind: 'side', percent: 50, value: 25000 });
     const other = await loginAs(env, SEED.customer2.phone);
@@ -83,8 +86,8 @@ describe('Voucher từ nhiệm vụ', () => {
   it('Chủ quán chỉnh voucher (giá trị, đơn tối thiểu, hạn); cấu hình sai bị chặn', async () => {
     expect((await owner.patch('/api/admin/settings', { missions: DEFAULT_MISSIONS.map((m) => ({ ...m, reward_type: 'voucher', min_order: 5000 })) })).status).toBe(400);
     expect((await owner.patch('/api/admin/settings', { missions: DEFAULT_MISSIONS.map((m) => ({ ...m, valid_days: 0 })) })).status).toBe(400);
-    const r = await owner.patch('/api/admin/settings', { missions: DEFAULT_MISSIONS.map((m) => (m.key === 'visits_week' ? { ...m, reward: 25000, min_order: 90000, valid_days: 3 } : m)) });
-    expect(r.json.settings.missions.find((m: { key: string }) => m.key === 'visits_week')).toMatchObject({ reward: 25000, min_order: 90000, valid_days: 3, reward_text: 'Voucher giảm 25.000 đ cho đơn từ 90.000 đ · dùng trong 3 ngày' });
-    expect((await new Agent(env.app).get('/api/auth/config')).json.missions.find((m: { key: string }) => m.key === 'visits_week').reward_text).toContain('25.000');
+    const r = await owner.patch('/api/admin/settings', { missions: DEFAULT_MISSIONS.map((m) => (m.key === 'streak_10' ? { ...m, reward: 25000, min_order: 90000, valid_days: 3 } : m)) });
+    expect(r.json.settings.missions.find((m: { key: string }) => m.key === 'streak_10')).toMatchObject({ reward: 25000, min_order: 90000, valid_days: 3, reward_text: 'Voucher giảm 25.000 đ cho đơn từ 90.000 đ · dùng trong 3 ngày' });
+    expect((await new Agent(env.app).get('/api/auth/config')).json.missions.find((m: { key: string }) => m.key === 'streak_10').reward_text).toContain('25.000');
   });
 });
