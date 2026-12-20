@@ -49,7 +49,7 @@ await writeFile(path.join(out, 'vercel.json'), JSON.stringify({
   functions: { 'api/index.mjs': { includeFiles: '{migrations,public}/**', maxDuration: 15 } },
   rewrites: [
     { source: '/api/(.*)', destination: '/api/index.mjs' },
-    { source: '/((?!css/|js/|icons/|fonts/|\\.well-known/|sw\\.js|manifest\\.webmanifest|offline\\.html|public/).*)', destination: '/index.html' },
+    { source: '/((?!css/|js/|icons/|fonts/|\\.well-known/|sw\\.js|manifest\\.webmanifest|offline\\.html|privacy\\.html|public/).*)', destination: '/index.html' },
   ],
   headers: [
     { source: '/(.*)', headers: [
