@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.lamcoffee.member",
+      "sha256_cert_fingerprints": [
+        "7D:35:AD:67:4F:F4:8A:A2:3B:9C:21:0D:FF:02:79:1F:E7:03:B6:0A:13:04:97:B3:E0:13:1E:26:F1:7A:C6:B3"
+      ]
+    }
+  }
+]

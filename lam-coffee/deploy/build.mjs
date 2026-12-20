@@ -49,7 +49,7 @@ await writeFile(path.join(out, 'vercel.json'), JSON.stringify({
   functions: { 'api/index.mjs': { includeFiles: '{migrations,public}/**', maxDuration: 15 } },
   rewrites: [
     { source: '/api/(.*)', destination: '/api/index.mjs' },
-    { source: '/((?!css/|js/|icons/|fonts/|sw\\.js|manifest\\.webmanifest|offline\\.html|public/).*)', destination: '/index.html' },
+    { source: '/((?!css/|js/|icons/|fonts/|\\.well-known/|sw\\.js|manifest\\.webmanifest|offline\\.html|public/).*)', destination: '/index.html' },
   ],
   headers: [
     { source: '/(.*)', headers: [
@@ -61,6 +61,7 @@ await writeFile(path.join(out, 'vercel.json'), JSON.stringify({
     { source: '/(js|css)/app-(.*)', headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }] },
     { source: '/fonts/(.*)', headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }] },
     { source: '/icons/(.*)', headers: [{ key: 'Cache-Control', value: 'public, max-age=604800' }] },
+    { source: '/.well-known/assetlinks.json', headers: [{ key: 'Content-Type', value: 'application/json' }, { key: 'Cache-Control', value: 'public, max-age=3600' }] },
   ],
 }, null, 2));
 await writeFile(path.join(out, 'README.md'), `# LAM COFFEE — bản đầy đủ (máy chủ + database)
