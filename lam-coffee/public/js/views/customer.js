@@ -79,7 +79,7 @@ export function customerView() {
       <div class="section"><small>Mã thẻ</small><br><b class="cardcode">${esc(w.card.code)}</b></div>
       <div class="section"><small>Mã xác nhận (đọc cho nhân viên nếu camera quầy lỗi)</small><br><span class="shortcode" data-testid="short-code">${esc(q.short_code.slice(0, 3) + ' ' + q.short_code.slice(3))}</span></div>
       <button class="btn alt full section" data-action="qrRefresh">Làm mới mã QR</button>`;
-    return `<div class="grid qrgrid"><div class="qrcard">${card(cardData)}<div class="notice">Mã thẻ: ${esc(w.card.code)} · ${locked ? 'Đang khóa' : 'Đang hoạt động'}</div>
+    return `<div class="grid qrgrid"><div class="qrcard hide-m">${card(cardData)}<div class="notice">Mã thẻ: ${esc(w.card.code)} · ${locked ? 'Đang khóa' : 'Đang hoạt động'}</div>
       <div class="notice">Mã QR thay đổi mỗi ${d.qr?.ttl || 60} giây và chỉ dùng được một lần. Không chụp màn hình gửi người khác.</div></div>
       <div class="panel qrpanel" style="text-align:center"><span class="eyebrow">Mã thanh toán</span><h2>Đưa mã này cho nhân viên</h2>${qrPanel}</div></div>`;
   }
@@ -298,7 +298,7 @@ function payForm(w) {
   const fromCart = payCart();
   return `<div class="panel" id="payform"><div class="headrow"><h2>${fromCart ? 'Thanh toán đơn món' : 'Nhập số tiền hóa đơn'}</h2><span class="chip">${esc(S.me.store?.name || 'LAM COFFEE')}</span></div>
     <div class="summary"><div><small>Thẻ</small><br><b class="cardcode">${esc(w.card.code)}</b></div><div style="text-align:right"><small>Số dư hiện tại</small><div class="money balance-good" style="font-size:24px">${money(w.balance)}</div></div></div>
-    <div class="field section"><label for="payAmount">${fromCart ? 'Tổng tiền theo đơn món' : 'Số tiền'} (VNĐ)</label><input id="payAmount" class="amountbig" inputmode="numeric" autocomplete="off" value="${y.amount ? num(y.amount) : ''}" placeholder="45.000" data-input="payAmount" ${fromCart ? 'readonly aria-readonly="true"' : ''}></div>
+    <div class="field section"><label for="payAmount">${fromCart ? 'Tổng tiền theo đơn món' : 'Số tiền'} (VNĐ)</label><input id="payAmount" class="amountbig" inputmode="numeric" autocomplete="off" value="${y.amount ? num(y.amount) : ''}" placeholder="Nhập số tiền" data-input="payAmount" ${fromCart ? 'readonly aria-readonly="true"' : ''}></div>
     ${fromCart ? `<div class="orderlines">${cartLines('pay').map((l) => `${l.qty}× ${esc(l.item.name)}`).join(' · ')}</div>` : `<div class="quick four">${PAY_PRESETS.map((v) => `<button type="button" class="${String(v) === y.amount ? 'on' : ''}" data-action="payPreset" data-v="${v}">${num(v)}</button>`).join('')}</div>`}
     ${voucherPick(D().loyalty?.vouchers, y.voucherId, 'payVoucher')}
     <div class="field"><label for="payNote">Số bàn / ghi chú (tuỳ chọn)</label><input id="payNote" maxlength="80" value="${esc(y.note)}" data-input="payNote" placeholder="Bàn 5 · 2 bạc xỉu"></div>

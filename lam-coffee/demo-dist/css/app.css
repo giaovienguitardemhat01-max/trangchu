@@ -326,3 +326,31 @@ button,input,select,textarea{font-family:inherit}
 .streakbox{display:flex;flex-direction:column;gap:2px;background:#fdf1e3;border-radius:14px;padding:12px 14px;margin-bottom:6px}
 .streakbox .sfire{font-size:18px}
 .streakbox .sfire b{font-size:24px;color:var(--coffee)}
+/* ---------- Chỉnh sửa giao diện (rà soát) ---------- */
+.bigacts .btn small{color:inherit;opacity:.85}
+.bigacts .btn{font-size:14px;padding:12px 14px}
+.bigacts .btn span{white-space:nowrap}
+.rowbtn .lineitem > div:last-child small,.rowbtn .lineitem > div:last-child .number{white-space:nowrap}
+.chip{white-space:nowrap}
+.headrow .chip{flex:none}
+.amountbig::placeholder{color:#c9b8a8;font-weight:500;font-size:20px}
+.ownerquick{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media(max-width:760px){
+  .emptystep{display:none}
+  .ownerquick{grid-template-columns:1fr 1fr}
+  /* Danh sách dạng thẻ gọn trên điện thoại */
+  table.stack.cards tr{display:grid;grid-template-columns:1fr auto;column-gap:10px;row-gap:2px;padding:12px 0}
+  table.stack.cards td{display:block;padding:0;text-align:left}
+  table.stack.cards td::before{display:none}
+  table.stack.cards td.hide-m{display:none}
+  table.stack.mem td:nth-child(1){grid-column:1}
+  table.stack.mem td:nth-child(2){grid-column:1;grid-row:2;font-size:11px;color:var(--muted)}
+  table.stack.mem td:nth-child(3){grid-column:2;grid-row:1;text-align:right;font-weight:750;font-size:15px}
+  table.stack.mem td:nth-child(4){grid-column:2;grid-row:2;text-align:right}
+  table.stack.mem td:nth-child(6){grid-column:1/-1;margin-top:6px;text-align:right}
+  table.stack.mem td:nth-child(6):empty{display:none}
+  table.stack.txc td:nth-child(1){grid-column:1}
+  table.stack.txc td:nth-child(2){grid-column:1;grid-row:2;font-size:11px;color:var(--muted)}
+  table.stack.txc td:nth-child(3){grid-column:2;grid-row:2;text-align:right;font-size:11px;color:var(--muted)}
+  table.stack.txc td:nth-child(4){grid-column:2;grid-row:1;text-align:right;font-weight:750;font-size:15px}
+}
