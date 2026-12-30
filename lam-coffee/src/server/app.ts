@@ -1,3 +1,4 @@
+import { registerMaintenance } from './maintenance.js';
 import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify';
 import cookie from '@fastify/cookie';
 import helmet from '@fastify/helmet';
@@ -119,6 +120,7 @@ export async function buildApp(cfg: Config, opts: { logger?: boolean } = {}) {
   registerPosRoutes(app, ctx);
   registerAdminRoutes(app, ctx);
   registerPasswordRoutes(app, ctx);
+  registerMaintenance(app, ctx);
 
   app.get('/api/health', async (req) => {
     const t0 = performance.now();
