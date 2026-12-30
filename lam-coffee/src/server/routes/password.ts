@@ -141,6 +141,18 @@ export function registerPasswordRoutes(app: FastifyInstance, ctx: Ctx) {
     return { ok: true };
   });
 
+  /** Chủ quán đặt lại mật khẩu của thu ngân (mật khẩu về = SĐT, đăng xuất mọi phiên). */
+  app.post('/api/admin/staff/:id/reset-password', async (req) => {
+    const a = need(req);
+    requireOwner(a);
+    const id = (req.params as { id: string }).id;
+    if (!/^[0-9a-f-]{36}$/.test(id)) throw new AppError('NOT_FOUND');
+    const r = await ctx.db.query(`SELECT user_id, role FROM store_memberships WHERE id=$1 AND store_id=$2`, [id, ctx.storeId]);
+    if (!r.rows[0] || r.rows[0].role !== 'staff') throw new AppError('NOT_FOUND');
+    await resetUserPassword(r.rows[0].user_id, a.userId, a.requestId, 'staff');
+    return { ok: true };
+  });
+
   /** Chủ quán đặt lại mật khẩu trực tiếp từ màn hình chi tiết thành viên. */
   app.post('/api/admin/members/:id/reset-password', async (req) => {
     const a = need(req);

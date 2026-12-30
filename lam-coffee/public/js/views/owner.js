@@ -139,11 +139,11 @@ export function ownerView() {
       <div class="grid"><div class="field"><label for="bmin">Chỉ tặng khi nạp từ (đ)</label><input id="bmin" name="bonus_min_topup" inputmode="numeric" value="${s.bonus_min_topup ? num(s.bonus_min_topup) : ''}" placeholder="Mọi mức"></div><div class="field"><label for="spmax">Khách tự thanh toán tối đa / lần (đ)</label><input id="spmax" name="self_pay_max" inputmode="numeric" value="${s.self_pay_max ? num(s.self_pay_max) : ''}" placeholder="Theo hạn mức trừ"></div></div></details>
       <button class="btn full" type="submit">Lưu cài đặt</button></form>
       <button class="btn alt full section" data-action="changePw">Đổi mật khẩu của tôi</button></div></details>
-    <details class="setsec" data-sec="staff" ${secOpen('staff')}><summary>${icon('users', 20)} Nhân viên & phân quyền</summary><div class="panel"><div class="headrow"><h2>Nhân viên & phân quyền</h2><button class="btn" data-action="invite">Mời nhân viên</button></div>
+    <details class="setsec" data-sec="staff" ${secOpen('staff')}><summary>${icon('users', 20)} Thu ngân & phân quyền</summary><div class="panel"><div class="headrow"><h2>Thu ngân & phân quyền</h2><button class="btn" data-action="newCashier">+ Tạo tài khoản thu ngân</button></div>
       ${st.members.map((m) => `<div class="lineitem"><div><b>${esc(m.display_name)}</b>${m.is_self ? ' <small>(bạn)</small>' : ''}<br><small>${m.role === 'owner' ? 'Chủ cửa hàng' : 'Nhân viên'} · ${esc(m.phone_masked || m.email_masked || '')}</small><br><span class="badgegroup">${m.permissions.map((x) => `<span class="chip warn">${esc(PERM_LABEL[x] || x)}</span>`).join('')}</span></div>
         <div style="text-align:right">${statusChip(m.status)}${m.role === 'staff' ? `<br><button class="link" data-action="editStaff" data-id="${esc(m.id)}">Sửa quyền</button>` : ''}</div></div>`).join('')}
       ${st.invitations.length ? `<h3 class="section">Lời mời đang chờ</h3>${st.invitations.map((i) => `<div class="lineitem"><div><b>${esc(i.display_name || i.identity_value)}</b><br><small>${i.provider === 'phone' ? 'SĐT' : 'Google'} ${esc(i.identity_value)} · hết hạn ${dt(i.expires_at)}</small></div><button class="btn ghost" data-action="cancelInvite" data-id="${esc(i.id)}">Hủy</button></div>`).join('')}` : ''}
-      <div class="notice">Nhân viên chỉ có quyền khi được chủ quán mời/cấp. Thu hồi quyền sẽ đăng xuất mọi phiên của người đó.</div></details>
+      <div class="notice">Thu ngân đăng nhập bằng <b>số điện thoại</b>; lần đầu mật khẩu chính là số điện thoại và bắt buộc đổi. Quên mật khẩu: bấm <b>Sửa quyền → Đặt lại mật khẩu</b>. Thu hồi quyền sẽ đăng xuất người đó ngay.</div></details>
     <details class="setsec" data-sec="loyalty" ${secOpen('loyalty')}><summary>${icon('chart', 20)} Cấp độ thành viên, nhiệm vụ & voucher</summary><div class="panel">${loyaltySettings(s)}</div></details>
     <details class="setsec" data-sec="audit" ${secOpen('audit')}><summary>${icon('history', 20)} Nâng cao: nhật ký hệ thống</summary><div class="panel"><div class="tablewrap"><table class="stack"><thead><tr><th>Thời gian</th><th>Người thực hiện</th><th>Hành động</th><th class="hide-m">Đối tượng</th></tr></thead><tbody>
       ${(au?.items || []).map((a) => `<tr><td>${dt(a.created_at)}</td><td>${esc(a.actor_name || 'Hệ thống')}</td><td>${esc(AUDIT_LABEL[a.action] || a.action)}${a.metadata?.reason ? `<br><small>${esc(a.metadata.reason)}</small>` : ''}${a.metadata?.code ? `<br><small>${esc(a.metadata.code)} · ${money(a.metadata.amount)}</small>` : ''}</td><td class="hide-m"><small>${esc(a.target_type || '')}</small></td></tr>`).join('')}</tbody></table></div></div></details>`;
@@ -151,7 +151,7 @@ export function ownerView() {
 
 const AUDIT_LABEL = {
   'tx.topup': 'Nạp tiền', 'tx.debit': 'Trừ tiền', 'tx.refund': 'Hoàn tiền', 'card.locked': 'Khóa thẻ', 'card.unlocked': 'Mở khóa thẻ', 'card.replaced': 'Thay thẻ',
-  'member.created': 'Tạo thẻ thành viên', 'staff.invited': 'Mời nhân viên', 'staff.granted': 'Cấp quyền nhân viên', 'staff.revoked': 'Thu hồi quyền', 'staff.updated': 'Cập nhật quyền',
+  'member.created': 'Tạo thẻ thành viên', 'staff.created': 'Tạo tài khoản thu ngân', 'staff.invited': 'Mời nhân viên', 'staff.granted': 'Cấp quyền nhân viên', 'staff.revoked': 'Thu hồi quyền', 'staff.updated': 'Cập nhật quyền',
   'staff.invitation_accepted': 'Nhận lời mời', 'staff.invitation_cancelled': 'Hủy lời mời', 'settings.updated': 'Cập nhật cài đặt', 'report.exported': 'Xuất báo cáo CSV',
   'auth.login': 'Đăng nhập', 'auth.logout': 'Đăng xuất', 'auth.role_denied': 'Từ chối đổi vai trò', 'user.registered': 'Đăng ký mới', 'user.onboarded': 'Hoàn thiện hồ sơ',
   'pos.scan': 'Quét QR', 'pos.lookup': 'Tra cứu thẻ', 'pos.manual_code_failed': 'Sai mã xác nhận', 'topup_request.created': 'Khách tạo yêu cầu nạp', 'identity.linked': 'Liên kết đăng nhập',
@@ -265,6 +265,28 @@ forms.refund = async (f) => {
 
 // ---------- Nhân viên ----------
 const permChecks = (sel) => `<div class="checks">${Object.entries(PERM_LABEL).map(([k, v]) => `<label><input type="checkbox" name="perm" value="${k}" ${sel.includes(k) ? 'checked' : ''}> ${esc(v)}</label>`).join('')}</div>`;
+actions.newCashier = () => openModal('Tạo tài khoản thu ngân', `<form data-form="newCashier" novalidate>
+  <div class="field"><label for="cn">Tên thu ngân</label><input id="cn" name="display_name" maxlength="60" required placeholder="Ví dụ: Lan - ca sáng" autocomplete="off"></div>
+  <div class="field"><label for="cp">Số điện thoại</label><input id="cp" name="phone" type="tel" inputmode="tel" required placeholder="090 123 4567" autocomplete="off"></div>
+  <b>Quyền được cấp</b>${permChecks(['pos.debit', 'pos.topup', 'pos.lookup', 'pos.member_create'])}
+  <div class="notice">Thu ngân đăng nhập ngay bằng số điện thoại này. <b>Mật khẩu lần đầu = số điện thoại</b>, hệ thống bắt đổi mật khẩu riêng khi đăng nhập.</div>
+  <button class="btn full" type="submit">Tạo tài khoản</button></form>`);
+forms.newCashier = async (f) => {
+  await busy(f.querySelector('button[type=submit]'), async () => {
+    try {
+      const r = await post('/api/admin/staff', { display_name: field(f, 'display_name'), phone: field(f, 'phone'), permissions: [...f.querySelectorAll('input[name=perm]:checked')].map((x) => x.value) });
+      closeModal();
+      toast(r.status === 'created' ? `Đã tạo tài khoản thu ngân ${r.phone_masked}. Mật khẩu lần đầu = số điện thoại.` : `Số ${r.phone_masked} đã có tài khoản: đã cấp quyền thu ngân.`);
+      await hooks.refresh();
+    } catch (e) { toast(e.message, 'error'); }
+  });
+};
+actions.resetStaffPw = async (el) => {
+  await busy(el, async () => {
+    try { await post(`/api/admin/staff/${el.dataset.id}/reset-password`); closeModal(); toast('Đã đặt lại mật khẩu: mật khẩu mới = số điện thoại của thu ngân.'); }
+    catch (e) { toast(e.message, 'error'); }
+  });
+};
 actions.invite = () => openModal('Mời nhân viên', `<form data-form="invite" novalidate><div class="field"><label for="iv">Số điện thoại hoặc email Google</label><input id="iv" name="identity" required placeholder="0901234567 hoặc ten@gmail.com"></div>
   <div class="field"><label for="ivn">Tên hiển thị (tuỳ chọn)</label><input id="ivn" name="display_name" maxlength="60"></div><b>Quyền được cấp</b>${permChecks(['pos.debit', 'pos.topup', 'pos.lookup', 'pos.member_create'])}
   <div class="notice">Người được mời đăng nhập bằng đúng SĐT (OTP) hoặc Google này để nhận quyền. Lời mời hết hạn sau 7 ngày.</div><button class="btn full" type="submit">Gửi lời mời</button></form>`);
@@ -279,7 +301,7 @@ actions.cancelInvite = async (el) => { await busy(el, async () => { try { await 
 actions.editStaff = (el) => {
   const m = O().staff.members.find((x) => x.id === el.dataset.id);
   openModal('Quyền của ' + m.display_name, `<form data-form="editStaff" data-id="${esc(m.id)}" novalidate>${permChecks(m.permissions)}<button class="btn full" type="submit">Lưu quyền</button></form>
-    <div class="section">${m.status === 'active' ? `<button class="btn danger full" data-action="revokeStaff" data-id="${esc(m.id)}" data-to="revoked">Thu hồi quyền & đăng xuất</button>` : `<button class="btn alt full" data-action="revokeStaff" data-id="${esc(m.id)}" data-to="active">Kích hoạt lại</button>`}</div>`);
+    <div class="section"><button class="btn alt full" data-action="resetStaffPw" data-id="${esc(m.id)}">Đặt lại mật khẩu (về số điện thoại)</button></div><div class="section">${m.status === 'active' ? `<button class="btn danger full" data-action="revokeStaff" data-id="${esc(m.id)}" data-to="revoked">Thu hồi quyền & đăng xuất</button>` : `<button class="btn alt full" data-action="revokeStaff" data-id="${esc(m.id)}" data-to="active">Kích hoạt lại</button>`}</div>`);
 };
 forms.editStaff = async (f) => {
   await busy(f.querySelector('button'), async () => {

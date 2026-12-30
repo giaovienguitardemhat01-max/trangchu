@@ -706,6 +706,18 @@ on('GET', /^\/api\/admin\/staff$/, () => {
     invitations: D.invites.filter((i) => i.status === 'pending').map((i) => ({ id: i.id, provider: i.provider, identity_value: i.provider === 'phone' ? maskPhone(i.value) : maskEmail(i.value), display_name: i.name, permissions: i.perms, created_at: i.created_at, expires_at: i.expires_at })),
     available_permissions: PERMS_ALL };
 });
+on('POST', /^\/api\/admin\/staff$/, (b) => {
+  const a = actor(); needOwner(a);
+  const name = String(b.display_name || '').trim(); if (!name) fail('VALIDATION', 'Nhập tên thu ngân (tối đa 60 ký tự).');
+  const phone = normPhone(b.phone);
+  const perms = (Array.isArray(b.permissions) ? b.permissions : ['pos.debit', 'pos.topup', 'pos.lookup', 'pos.member_create']).filter((p) => PERMS_ALL.includes(p));
+  let u = D.users.find((x) => x.phone === phone); let status = 'granted';
+  if (u) { const m = D.members.find((x) => x.userId === u.id); if (m?.role === 'owner') fail('VALIDATION', 'Số điện thoại này là của chủ cửa hàng.'); if (m) Object.assign(m, { perms, status: 'active' }); else D.members.push({ id: uid(), userId: u.id, role: 'staff', perms, status: 'active' }); }
+  else { u = addUser(name.slice(0, 60), phone, 'staff', perms); status = 'created'; }
+  audit(status === 'created' ? 'staff.created' : 'staff.granted', a.userId);
+  return { status, phone_masked: maskPhone(phone) };
+});
+on('POST', /^\/api\/admin\/staff\/([\w-]+)\/reset-password$/, (_b, _q, m) => { const a = actor(); needOwner(a); const mem = D.members.find((x) => x.id === m[1] && x.role === 'staff'); if (!mem) fail('NOT_FOUND'); resetPw(mem.userId, a.userId); return { ok: true }; });
 on('POST', /^\/api\/admin\/staff\/invitations$/, (b) => {
   const a = actor(); needOwner(a);
   const raw = String(b.identity || '').trim();

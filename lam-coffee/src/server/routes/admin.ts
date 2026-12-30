@@ -32,6 +32,7 @@ export function registerAdminRoutes(app: FastifyInstance, ctx: Ctx) {
     return reply.type('text/csv; charset=utf-8').header('Content-Disposition', `attachment; filename="${r.filename}"`).send(r.body);
   });
   app.get('/api/admin/staff', async (req) => A.listStaff(ctx, need(req)));
+  app.post('/api/admin/staff', async (req) => A.createCashier(ctx, need(req), body(req)));
   app.post('/api/admin/staff/invitations', async (req) => A.inviteStaff(ctx, need(req), body(req)));
   app.post('/api/admin/staff/invitations/:id/cancel', async (req) => A.cancelInvitation(ctx, need(req), id(req)));
   app.patch('/api/admin/staff/:id', async (req) => A.updateStaff(ctx, need(req), id(req), body(req)));
