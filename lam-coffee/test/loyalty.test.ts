@@ -50,7 +50,7 @@ describe('Nạp tối thiểu + cấp độ thành viên', () => {
     const b = await staff.post('/api/pos/transactions', { checkout_id: lk.json.checkout_id, kind: 'TOPUP', amount: 2_000_000, payment_method: 'cash' }, { 'idempotency-key': key() });
     expect(b.json.receipt.bonus.amount).toBe(440_000);
     const l = (await cus.get('/api/me/loyalty')).json;
-    expect(l.tier).toMatchObject({ name: 'Bạc', extra_percent: 2, total_topup: 3_000_000, next: { name: 'Vàng', remaining: 7_000_000 } });
+    expect(l.tier).toMatchObject({ name: 'Bạc', extra_percent: 2, total_topup: 3_000_000, next: { name: 'Vàng', remaining: 2_000_000 } });
     expect((await cus.get('/api/me/wallet')).json.balance).toBe(3_640_000);
   });
 

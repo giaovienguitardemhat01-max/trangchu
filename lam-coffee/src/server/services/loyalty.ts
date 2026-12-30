@@ -10,9 +10,9 @@ import { postTransaction } from './ledger.js';
 export interface Tier { name: string; min_topup: number; extra_percent: number }
 export const DEFAULT_TIERS: Tier[] = [
   { name: 'Thành viên', min_topup: 0, extra_percent: 0 },
-  { name: 'Bạc', min_topup: 3_000_000, extra_percent: 2 },
-  { name: 'Vàng', min_topup: 10_000_000, extra_percent: 3 },
-  { name: 'Kim cương', min_topup: 30_000_000, extra_percent: 5 },
+  { name: 'Bạc', min_topup: 2_000_000, extra_percent: 2 },
+  { name: 'Vàng', min_topup: 5_000_000, extra_percent: 3 },
+  { name: 'Kim cương', min_topup: 10_000_000, extra_percent: 5 },
 ];
 export const tiersOf = (s: StoreSettings): Tier[] => (Array.isArray(s.tiers) && s.tiers.length ? s.tiers : DEFAULT_TIERS);
 
