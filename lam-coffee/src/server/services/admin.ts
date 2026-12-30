@@ -30,7 +30,9 @@ export function resolveRange(q: { range?: string; from?: string; to?: string }):
   }
   const back = (days: number) => fmt(new Date(Date.now() - days * 86400_000));
   switch (q.range) {
+    case 'yesterday': return { from: back(1), to: back(1) };
     case 'week': return { from: back(6), to: today };
+    case 'lastmonth': { const d = new Date(today.slice(0, 8) + '01T12:00:00+07:00'); const last = fmt(new Date(d.getTime() - 86400_000)); return { from: last.slice(0, 8) + '01', to: last }; }
     case 'month': return { from: today.slice(0, 8) + '01', to: today };
     case 'all': return { from: '2020-01-01', to: today };
     default: return { from: today, to: today };
@@ -238,7 +240,13 @@ export async function listTransactions(ctx: Ctx, actor: Actor, q: TxFilter) {
   const page = Math.max(1, Math.min(10000, Number(q.page) || 1));
   const cnt = await ctx.db.query(`SELECT count(*)::int AS n FROM transactions t JOIN stores s ON s.id=t.store_id LEFT JOIN cards c ON c.id=t.card_id WHERE ${where}`, params);
   const r = await ctx.db.query(`${TX_LIST_SQL(where)} LIMIT 30 OFFSET ${(page - 1) * 30}`, params);
-  return { range: { from, to }, page, total: cnt.rows[0].n, items: r.rows };
+  // Tổng theo loại trong cùng khoảng ngày + mã thẻ (không lọc loại) để hiện số trên từng nút lọc.
+  const all = txWhere(ctx, { ...q, kind: undefined });
+  const sums = await ctx.db.query(
+    `SELECT t.kind, count(*)::int AS n, COALESCE(sum(t.amount),0)::bigint AS amount
+     FROM transactions t JOIN stores s ON s.id=t.store_id LEFT JOIN cards c ON c.id=t.card_id WHERE ${all.where} GROUP BY t.kind`, all.params);
+  const by_kind = Object.fromEntries(sums.rows.map((x) => [x.kind, { count: x.n, amount: Number(x.amount) }]));
+  return { range: { from, to }, page, total: cnt.rows[0].n, items: r.rows, by_kind };
 }
 
 export async function transactionDetail(ctx: Ctx, actor: Actor, id: string) {

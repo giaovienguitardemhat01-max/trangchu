@@ -163,6 +163,8 @@ function range(q) {
   const today = localDay(Date.now());
   if (q.from && q.to) return { from: q.from, to: q.to };
   const back = (d) => localDay(Date.now() - d * 86400_000);
+  if (q.range === 'yesterday') return { from: back(1), to: back(1) };
+  if (q.range === 'lastmonth') { const last = localDay(new Date(today.slice(0, 8) + '01T12:00:00+07:00').getTime() - 86400_000); return { from: last.slice(0, 8) + '01', to: last }; }
   return q.range === 'week' ? { from: back(6), to: today } : q.range === 'month' ? { from: today.slice(0, 8) + '01', to: today } : q.range === 'all' ? { from: '2020-01-01', to: today } : { from: today, to: today };
 }
 const inRange = (iso, r) => { const d = localDay(iso); return d >= r.from && d <= r.to; };
@@ -658,7 +660,9 @@ function txFilter(q) {
 on('GET', /^\/api\/admin\/transactions$/, (_b, q) => {
   needOwner(actor());
   const { r, list } = txFilter(q); const page = Number(q.page) || 1;
-  return { range: r, page, total: list.length, items: list.slice((page - 1) * 30, page * 30).map((t) => ({ ...receipt(t), refunded: D.txs.some((x) => x.original_tx_id === t.id && x.kind === 'REFUND') })) };
+  const allK = txFilter({ ...q, kind: '' }).list; const by_kind = {};
+  for (const t of allK) { const x = (by_kind[t.kind] ||= { count: 0, amount: 0 }); x.count++; x.amount += t.amount; }
+  return { by_kind, range: r, page, total: list.length, items: list.slice((page - 1) * 30, page * 30).map((t) => ({ ...receipt(t), refunded: D.txs.some((x) => x.original_tx_id === t.id && x.kind === 'REFUND') })) };
 });
 on('GET', /^\/api\/admin\/transactions\/([\w-]+)$/, (_b, _q, m) => { needOwner(actor()); const t = D.txs.find((x) => x.id === m[1]); if (!t) fail('NOT_FOUND'); return receipt(t); });
 on('POST', /^\/api\/admin\/transactions\/([\w-]+)\/refund$/, (b, _q, m, h) => {

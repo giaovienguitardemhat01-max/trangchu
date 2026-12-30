@@ -363,3 +363,18 @@ button,input,select,textarea{font-family:inherit}
 .ltier.lv0 .ltierpct{color:var(--muted)}
 .ltier.lv1{border-top:4px solid #a7a29d}.ltier.lv2{border-top:4px solid #c9962b}.ltier.lv3{border-top:4px solid #4f6a96}.ltier.lv0{border-top:4px solid #b88754}
 .ltiernote{margin-top:16px}
+/* Lọc giao dịch */
+.fchips{display:flex;gap:6px;overflow-x:auto;padding:2px 0 4px;margin-top:6px;scrollbar-width:none}
+.fchips button{flex:0 0 auto;padding:9px 13px;border-radius:30px;background:#f2e5d7;color:var(--ink);font-weight:700;font-size:13px;white-space:nowrap}
+.fchips button small{color:var(--muted);font-weight:700;margin-left:3px}
+.fchips button.on{background:var(--coffee);color:#fff}.fchips button.on small{color:#f3e3d1}
+.fchips.dates button{background:transparent;border:1px solid var(--line);font-weight:600}
+.fchips.dates button.on{background:var(--light);border-color:var(--coffee);color:var(--coffee)}
+.datepick{display:grid;grid-template-columns:1fr 1fr 1.2fr;gap:10px;align-items:center}
+.datepick input[type=date]{padding:10px 12px;min-height:42px}
+.datepick .txcard{align-self:end;padding-bottom:10px}
+.datepick .field{margin:8px 0}
+.txsum{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:6px 0 2px}
+.txsum>div{background:#f8efe5;border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:1px}
+.txsum b{font-size:17px;font-variant-numeric:tabular-nums}
+@media(max-width:760px){.datepick{grid-template-columns:1fr 1fr;gap:8px}.datepick .field{margin:4px 0}.datepick .txcard{grid-column:1/-1;padding-bottom:0}.txsum{grid-template-columns:1fr 1fr}.txsum b{font-size:15px}}

@@ -1,6 +1,6 @@
 import { S, render, actions, forms, changes, openModal, updateModal, closeModal, busy, field, hooks } from '../core.js';
 import { get, post, patch, del, newKey } from '../api.js';
-import { esc, icon, money, num, toast, dt, dshort, kindLabel, methodLabel, statusChip, txlist, metric, pager, today, KINDS } from '../ui.js';
+import { esc, icon, money, num, toast, dt, dshort, kindLabel, methodLabel, statusChip, txlist, metric, pager, today } from '../ui.js';
 import { PERM_LABEL, presetCheckout, presetMode } from './pos.js';
 import { go } from '../core.js';
 
@@ -10,6 +10,7 @@ export function ownerTitle() {
   return { '/admin': 'Tổng quan cửa hàng', '/admin/members': 'Quản lý thành viên', '/admin/transactions': 'Giao dịch', '/admin/reports': 'Báo cáo đối soát', '/admin/menu': 'Menu món & giá', '/admin/settings': 'Cài đặt & phân quyền' }[S.path] || 'Quản trị';
 }
 
+const txQs = (o) => (o.trange === 'custom' && o.tfrom && o.tto ? `from=${o.tfrom}&to=${o.tto}` : `range=${o.trange}`);
 const rangeQs = (r, from, to) => (r === 'custom' && from && to ? `from=${from}&to=${to}` : `range=${r}`);
 
 let loadToken = 0;
@@ -21,7 +22,7 @@ export async function loadOwner(path) {
   let patch = {};
   if (path === '/admin') { const [d, pr] = await Promise.all([q('/api/admin/dashboard?' + rangeQs(o.range, o.from, o.to)), q('/api/admin/password-resets')]); patch = { dash: d, resets: pr.items }; }
   if (path === '/admin/members') patch = { members: await q(`/api/admin/members?page=${o.mpage}&q=${encodeURIComponent(o.mq)}&status=${o.mstatus}`) };
-  if (path === '/admin/transactions') patch = { tx: await q(`/api/admin/transactions?${rangeQs(o.trange, o.from, o.to)}&page=${o.tpage}&kind=${o.tkind}&card=${encodeURIComponent(o.tcard)}`) };
+  if (path === '/admin/transactions') patch = { tx: await q(`/api/admin/transactions?${txQs(o)}&page=${o.tpage}&kind=${o.tkind}&card=${encodeURIComponent(o.tcard)}`) };
   if (path === '/admin/menu') patch = { menu: (await q('/api/menu?all=1')).items };
   if (path === '/admin/reports') patch = { rec: await q('/api/admin/reports/reconciliation?' + rangeQs(o.rrange, o.from, o.to)) };
   if (path === '/admin/settings') {
@@ -77,11 +78,20 @@ export function ownerView() {
 
   if (p === '/admin/transactions') {
     const t = o.tx;
-    return `<div class="panel"><div class="headrow"><div><h2>Nhật ký giao dịch</h2><p class="sub">${t ? num(t.total) + ' giao dịch' : ''}</p></div><a class="btn alt" href="/api/admin/reports/transactions.csv?${rangeQs(o.trange, o.from, o.to)}&kind=${o.tkind}&card=${encodeURIComponent(o.tcard)}" download>Xuất CSV</a></div>
-      <div class="filters">${rangePicker(o.trange, 'txRange')}<div class="field"><label for="tkind">Loại</label><select id="tkind" data-change="txKind"><option value="">Tất cả</option>${KINDS.map((k) => `<option value="${k}" ${o.tkind === k ? 'selected' : ''}>${kindLabel(k, true)}</option>`).join('')}</select></div>
-      <form data-form="txCard" class="field txcard" style="display:flex;flex-direction:row;gap:6px;align-items:flex-end"><div style="flex:1"><label for="tcard" style="font-size:12px;font-weight:700">Mã thẻ</label><input id="tcard" name="card" value="${esc(o.tcard)}" placeholder="LC…"></div><button class="btn ghost" type="submit" aria-label="Lọc theo mã thẻ">${icon('search', 18)}</button></form></div>
+    const bk = t?.by_kind || {};
+    const KC = [['', 'Tất cả'], ['DEBIT', 'Mua hàng'], ['TOPUP', 'Nạp tiền'], ['BONUS', 'Tặng / thưởng'], ['REFUND', 'Hoàn tiền']];
+    const cnt = (k) => (k ? bk[k]?.count || 0 : Object.values(bk).reduce((a, x) => a + x.count, 0));
+    const RC = [['today', 'Hôm nay'], ['yesterday', 'Hôm qua'], ['week', '7 ngày'], ['month', 'Tháng này'], ['lastmonth', 'Tháng trước'], ['all', 'Tất cả']];
+    const sel = bk[o.tkind];
+    const rangeTxt = t ? (t.range.from === t.range.to ? dshort(t.range.from) : `${dshort(t.range.from)} – ${dshort(t.range.to)}`) : '';
+    return `<div class="panel"><div class="headrow"><div><h2>${t ? num(t.total) + ' giao dịch' : 'Giao dịch'}</h2><p class="sub">${rangeTxt}${o.tcard ? ' · thẻ ' + esc(o.tcard.toUpperCase()) : ''}</p></div><a class="btn alt" href="/api/admin/reports/transactions.csv?${txQs(o)}&kind=${o.tkind}&card=${encodeURIComponent(o.tcard)}" download>Xuất CSV</a></div>
+      <div class="fchips" role="group" aria-label="Loại giao dịch">${KC.map(([k, l]) => `<button type="button" class="${o.tkind === k ? 'on' : ''}" data-action="txKindChip" data-k="${k}">${l}${t ? ` <small>${cnt(k)}</small>` : ''}</button>`).join('')}</div>
+      <div class="fchips dates" role="group" aria-label="Khoảng ngày">${RC.map(([k, l]) => `<button type="button" class="${o.trange === k ? 'on' : ''}" data-action="txRangeChip" data-r="${k}">${l}</button>`).join('')}</div>
+      <div class="datepick"><div class="field"><label for="tfrom">Từ ngày</label><input type="date" id="tfrom" value="${esc(o.trange === 'custom' ? o.tfrom : t?.range.from || today())}" max="${today()}" data-change="txDate"></div><div class="field"><label for="tto">Đến ngày</label><input type="date" id="tto" value="${esc(o.trange === 'custom' ? o.tto : t?.range.to || today())}" max="${today()}" data-change="txDate"></div>
+      <details class="adv txcard" ${o.tcard ? 'open' : ''}><summary>Tìm theo mã thẻ${o.tcard ? ': ' + esc(o.tcard.toUpperCase()) : ''}</summary><form data-form="txCard" style="display:flex;gap:6px;margin-top:6px"><input id="tcard" name="card" value="${esc(o.tcard)}" placeholder="LC… (bỏ trống = tất cả)" aria-label="Mã thẻ"><button class="btn ghost" type="submit" aria-label="Lọc theo mã thẻ">${icon('search', 18)}</button></form></details></div>
+      ${t ? `<div class="txsum">${o.tkind ? `<div><small>${esc(KC.find(([k]) => k === o.tkind)[1])}</small><b>${money(sel?.amount || 0)}</b><small>${num(sel?.count || 0)} giao dịch</small></div>` : `<div><small>Mua hàng</small><b>${money(bk.DEBIT?.amount || 0)}</b><small>${num(bk.DEBIT?.count || 0)} giao dịch</small></div><div><small>Nạp tiền</small><b>${money(bk.TOPUP?.amount || 0)}</b><small>${num(bk.TOPUP?.count || 0)} giao dịch</small></div><div><small>Tặng / thưởng</small><b>${money(bk.BONUS?.amount || 0)}</b><small>${num(bk.BONUS?.count || 0)} giao dịch</small></div><div><small>Hoàn tiền</small><b>${money(bk.REFUND?.amount || 0)}</b><small>${num(bk.REFUND?.count || 0)} giao dịch</small></div>`}</div>` : ''}
       ${!t ? loading : t.items.length ? `<div class="tablewrap section"><table class="stack cards txc"><thead><tr><th>Mã GD / Thời gian</th><th>Thẻ</th><th>Loại</th><th>Số tiền</th><th class="hide-m">Trước → Sau</th><th class="hide-m">Thực hiện</th></tr></thead><tbody>
-      ${t.items.map((x) => `<tr class="clickable" data-action="adminTxDetail" data-id="${esc(x.id)}" tabindex="0"><td><b>${esc(x.code)}</b><br><small>${dt(x.created_at)}</small></td><td>${esc(x.card_code)}<br><small>${esc(x.customer_name)}</small></td><td>${kindLabel(x.kind, true)}${x.refunded ? '<br><span class="chip warn">Đã hoàn</span>' : ''}</td><td class="number ${x.kind === 'DEBIT' ? 'minus' : 'plus'}">${x.kind === 'DEBIT' ? '−' : '+'}${money(x.amount)}</td><td class="hide-m">${money(x.balance_before)} → ${money(x.balance_after)}</td><td class="hide-m">${esc(x.actor_name)}</td></tr>`).join('')}</tbody></table></div>${pager(t.page, t.total, 30, 'adminTxPage')}` : '<div class="empty">Không có giao dịch phù hợp.</div>'}</div>`;
+      ${t.items.map((x) => `<tr class="clickable" data-action="adminTxDetail" data-id="${esc(x.id)}" tabindex="0"><td><b>${esc(x.code)}</b><br><small>${dt(x.created_at)}</small></td><td>${esc(x.card_code)}<br><small>${esc(x.customer_name)}</small></td><td>${x.kind === 'DEBIT' ? 'Mua hàng' : kindLabel(x.kind, true)}${x.refunded ? '<br><span class="chip warn">Đã hoàn</span>' : ''}</td><td class="number ${x.kind === 'DEBIT' ? 'minus' : 'plus'}">${x.kind === 'DEBIT' ? '−' : '+'}${money(x.amount)}</td><td class="hide-m">${money(x.balance_before)} → ${money(x.balance_after)}</td><td class="hide-m">${esc(x.actor_name)}</td></tr>`).join('')}</tbody></table></div>${pager(t.page, t.total, 30, 'adminTxPage')}` : '<div class="empty">Không có giao dịch phù hợp.</div>'}</div>`;
   }
 
   if (p === '/admin/reports') {
@@ -168,6 +178,14 @@ actions.applyCustom = () => {
   o.from = document.getElementById('rfrom').value; o.to = document.getElementById('rto').value;
   if (!o.from || !o.to || o.from > o.to) return toast('Khoảng ngày không hợp lệ.', 'error');
   hooks.refresh();
+};
+actions.txKindChip = (el) => { const o = O(); o.tkind = el.dataset.k; o.tpage = 1; hooks.refresh(); };
+actions.txRangeChip = (el) => { const o = O(); o.trange = el.dataset.r; o.tpage = 1; hooks.refresh(); };
+changes.txDate = () => {
+  const o = O(), f = document.getElementById('tfrom').value, t = document.getElementById('tto').value;
+  if (!f || !t) return;
+  if (f > t) return toast('Ngày bắt đầu phải trước ngày kết thúc.', 'error');
+  Object.assign(o, { trange: 'custom', tfrom: f, tto: t, tpage: 1 }); hooks.refresh();
 };
 changes.txKind = (el) => { const o = O(); o.tkind = el.value; o.tpage = 1; hooks.refresh(); };
 forms.txCard = (f) => { const o = O(); o.tcard = field(f, 'card'); o.tpage = 1; hooks.refresh(); };
