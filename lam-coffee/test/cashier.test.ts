@@ -40,6 +40,19 @@ describe('Tài khoản thu ngân', () => {
     expect((await owner.post('/api/admin/staff', { display_name: 'Chủ', phone: SEED.owner.phone.replace('+84', '0') })).status).toBe(400);
   });
 
+  it('Chủ quán tạo thêm tài khoản QUẢN TRỊ → toàn quyền; thu ngân không tạo được quản trị', async () => {
+    expect((await staff.post('/api/admin/staff', { display_name: 'QT2', phone: '0933333333', role: 'owner' })).status).toBe(403);
+    const r = await owner.post('/api/admin/staff', { display_name: 'Quản trị 2', phone: '0933333333', role: 'owner' });
+    expect(r.json).toMatchObject({ status: 'created', role: 'owner' });
+    const { a } = await login('0933333333', '0933333333');
+    await a.post('/api/me/password', { current_password: '0933333333', new_password: 'QuanTri@2026' });
+    const me = (await a.get('/api/me')).json;
+    expect(me.active_role).toBe('owner');
+    expect((await a.get('/api/admin/dashboard')).status).toBe(200);
+    expect((await a.post('/api/admin/staff', { display_name: 'TN', phone: '0944444444' })).json.status).toBe('created');
+    expect((await owner.post('/api/admin/staff', { display_name: 'x', phone: '0933333333', role: 'owner' })).status).toBe(400);
+  });
+
   it('Chủ quán đặt lại mật khẩu thu ngân → mật khẩu về = SĐT, phiên cũ bị đăng xuất', async () => {
     const m = (await owner.get('/api/admin/staff')).json.members.find((x: { display_name: string }) => x.display_name === 'Thu ngân A');
     const { a } = await login('0912345678', 'ThuNgan@2026');

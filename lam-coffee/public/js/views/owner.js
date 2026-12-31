@@ -149,7 +149,7 @@ export function ownerView() {
       <div class="grid"><div class="field"><label for="bmin">Chỉ tặng khi nạp từ (đ)</label><input id="bmin" name="bonus_min_topup" inputmode="numeric" value="${s.bonus_min_topup ? num(s.bonus_min_topup) : ''}" placeholder="Mọi mức"></div><div class="field"><label for="spmax">Khách tự thanh toán tối đa / lần (đ)</label><input id="spmax" name="self_pay_max" inputmode="numeric" value="${s.self_pay_max ? num(s.self_pay_max) : ''}" placeholder="Theo hạn mức trừ"></div></div></details>
       <button class="btn full" type="submit">Lưu cài đặt</button></form>
       <button class="btn alt full section" data-action="changePw">Đổi mật khẩu của tôi</button></div></details>
-    <details class="setsec" data-sec="staff" ${secOpen('staff')}><summary>${icon('users', 20)} Thu ngân & phân quyền</summary><div class="panel"><div class="headrow"><h2>Thu ngân & phân quyền</h2><button class="btn" data-action="newCashier">+ Tạo tài khoản thu ngân</button></div>
+    <details class="setsec" data-sec="staff" ${secOpen('staff')}><summary>${icon('users', 20)} Thu ngân & phân quyền</summary><div class="panel"><div class="headrow"><h2>Thu ngân & phân quyền</h2><button class="btn" data-action="newCashier">+ Tạo tài khoản</button></div>
       ${st.members.map((m) => `<div class="lineitem"><div><b>${esc(m.display_name)}</b>${m.is_self ? ' <small>(bạn)</small>' : ''}<br><small>${m.role === 'owner' ? 'Chủ cửa hàng' : 'Nhân viên'} · ${esc(m.phone_masked || m.email_masked || '')}</small><br><span class="badgegroup">${m.permissions.map((x) => `<span class="chip warn">${esc(PERM_LABEL[x] || x)}</span>`).join('')}</span></div>
         <div style="text-align:right">${statusChip(m.status)}${m.role === 'staff' ? `<br><button class="link" data-action="editStaff" data-id="${esc(m.id)}">Sửa quyền</button>` : ''}</div></div>`).join('')}
       ${st.invitations.length ? `<h3 class="section">Lời mời đang chờ</h3>${st.invitations.map((i) => `<div class="lineitem"><div><b>${esc(i.display_name || i.identity_value)}</b><br><small>${i.provider === 'phone' ? 'SĐT' : 'Google'} ${esc(i.identity_value)} · hết hạn ${dt(i.expires_at)}</small></div><button class="btn ghost" data-action="cancelInvite" data-id="${esc(i.id)}">Hủy</button></div>`).join('')}` : ''}
@@ -161,7 +161,7 @@ export function ownerView() {
 
 const AUDIT_LABEL = {
   'tx.topup': 'Nạp tiền', 'tx.debit': 'Trừ tiền', 'tx.refund': 'Hoàn tiền', 'card.locked': 'Khóa thẻ', 'card.unlocked': 'Mở khóa thẻ', 'card.replaced': 'Thay thẻ',
-  'member.created': 'Tạo thẻ thành viên', 'staff.created': 'Tạo tài khoản thu ngân', 'staff.invited': 'Mời nhân viên', 'staff.granted': 'Cấp quyền nhân viên', 'staff.revoked': 'Thu hồi quyền', 'staff.updated': 'Cập nhật quyền',
+  'member.created': 'Tạo thẻ thành viên', 'staff.created': 'Tạo tài khoản thu ngân', 'owner.created': 'Tạo tài khoản quản trị', 'staff.invited': 'Mời nhân viên', 'staff.granted': 'Cấp quyền nhân viên', 'staff.revoked': 'Thu hồi quyền', 'staff.updated': 'Cập nhật quyền',
   'staff.invitation_accepted': 'Nhận lời mời', 'staff.invitation_cancelled': 'Hủy lời mời', 'settings.updated': 'Cập nhật cài đặt', 'report.exported': 'Xuất báo cáo CSV',
   'auth.login': 'Đăng nhập', 'auth.logout': 'Đăng xuất', 'auth.role_denied': 'Từ chối đổi vai trò', 'user.registered': 'Đăng ký mới', 'user.onboarded': 'Hoàn thiện hồ sơ',
   'pos.scan': 'Quét QR', 'pos.lookup': 'Tra cứu thẻ', 'pos.manual_code_failed': 'Sai mã xác nhận', 'topup_request.created': 'Khách tạo yêu cầu nạp', 'identity.linked': 'Liên kết đăng nhập',
@@ -283,18 +283,20 @@ forms.refund = async (f) => {
 
 // ---------- Nhân viên ----------
 const permChecks = (sel) => `<div class="checks">${Object.entries(PERM_LABEL).map(([k, v]) => `<label><input type="checkbox" name="perm" value="${k}" ${sel.includes(k) ? 'checked' : ''}> ${esc(v)}</label>`).join('')}</div>`;
-actions.newCashier = () => openModal('Tạo tài khoản thu ngân', `<form data-form="newCashier" novalidate>
+actions.newCashier = () => openModal('Tạo tài khoản thu ngân / quản trị', `<form data-form="newCashier" novalidate>
   <div class="field"><label for="cn">Tên thu ngân</label><input id="cn" name="display_name" maxlength="60" required placeholder="Ví dụ: Lan - ca sáng" autocomplete="off"></div>
   <div class="field"><label for="cp">Số điện thoại</label><input id="cp" name="phone" type="tel" inputmode="tel" required placeholder="090 123 4567" autocomplete="off"></div>
-  <b>Quyền được cấp</b>${permChecks(['pos.debit', 'pos.topup', 'pos.lookup', 'pos.member_create'])}
+  <div class="field"><label for="crole">Vai trò</label><select id="crole" name="role"><option value="staff">Thu ngân (chỉ dùng màn quầy)</option><option value="owner">Quản trị (toàn quyền như chủ quán)</option></select></div>
+  <b>Quyền được cấp (cho thu ngân)</b>${permChecks(['pos.debit', 'pos.topup', 'pos.lookup', 'pos.member_create'])}
   <div class="notice">Thu ngân đăng nhập ngay bằng số điện thoại này. <b>Mật khẩu lần đầu = số điện thoại</b>, hệ thống bắt đổi mật khẩu riêng khi đăng nhập.</div>
   <button class="btn full" type="submit">Tạo tài khoản</button></form>`);
 forms.newCashier = async (f) => {
   await busy(f.querySelector('button[type=submit]'), async () => {
     try {
-      const r = await post('/api/admin/staff', { display_name: field(f, 'display_name'), phone: field(f, 'phone'), permissions: [...f.querySelectorAll('input[name=perm]:checked')].map((x) => x.value) });
+      const r = await post('/api/admin/staff', { display_name: field(f, 'display_name'), phone: field(f, 'phone'), role: f.elements.namedItem('role').value, permissions: [...f.querySelectorAll('input[name=perm]:checked')].map((x) => x.value) });
       closeModal();
-      toast(r.status === 'created' ? `Đã tạo tài khoản thu ngân ${r.phone_masked}. Mật khẩu lần đầu = số điện thoại.` : `Số ${r.phone_masked} đã có tài khoản: đã cấp quyền thu ngân.`);
+      const rl = r.role === 'owner' ? 'quản trị' : 'thu ngân';
+      toast(r.status === 'created' ? `Đã tạo tài khoản ${rl} ${r.phone_masked}. Mật khẩu lần đầu = số điện thoại.` : `Số ${r.phone_masked} đã có tài khoản: đã cấp quyền ${rl}.`);
       await hooks.refresh();
     } catch (e) { toast(e.message, 'error'); }
   });

@@ -432,19 +432,20 @@ export async function inviteStaff(ctx: Ctx, actor: Actor, body: { identity?: unk
  * Chủ quán tạo thẳng tài khoản THU NGÂN: tên + số điện thoại. Đăng nhập ngay bằng SĐT,
  * mật khẩu ban đầu = SĐT (bắt buộc đổi ở lần đầu). SĐT đã có tài khoản (vd. đang là khách) thì cấp thêm quyền quầy.
  */
-export async function createCashier(ctx: Ctx, actor: Actor, body: { display_name?: unknown; phone?: unknown; permissions?: unknown }) {
+export async function createCashier(ctx: Ctx, actor: Actor, body: { display_name?: unknown; phone?: unknown; permissions?: unknown; role?: unknown }) {
   requireOwner(actor);
   const name = typeof body.display_name === 'string' ? body.display_name.trim().replace(/\s+/g, ' ') : '';
   if (!name || name.length > 60) throw new AppError('VALIDATION', 'Nhập tên thu ngân (tối đa 60 ký tự).');
   const phone = normalizePhone(body.phone);
-  const perms = body.permissions === undefined ? DEFAULT_STAFF_PERMISSIONS : cleanPerms(body.permissions);
+  const asOwner = body.role === 'owner'; // quản trị: toàn quyền như chủ quán
+  const perms = asOwner ? [] : body.permissions === undefined ? DEFAULT_STAFF_PERMISSIONS : cleanPerms(body.permissions);
   return withTx(ctx.db, async (c) => {
     const ex = await c.query(`SELECT user_id FROM auth_identities WHERE provider='phone' AND subject=$1`, [phone]);
     let uid: string, created = false;
     if (ex.rows[0]) {
       uid = ex.rows[0].user_id;
       const m = await c.query('SELECT role FROM store_memberships WHERE store_id=$1 AND user_id=$2', [ctx.storeId, uid]);
-      if (m.rows[0]?.role === 'owner') throw new AppError('VALIDATION', 'Số điện thoại này là của chủ cửa hàng.');
+      if (m.rows[0]?.role === 'owner') throw new AppError('VALIDATION', 'Số điện thoại này đã là tài khoản quản trị.');
     } else {
       const u = await c.query('INSERT INTO users(display_name, onboarded_at, must_change_password) VALUES ($1, now(), true) RETURNING id', [name]);
       uid = u.rows[0].id; created = true;
@@ -452,13 +453,13 @@ export async function createCashier(ctx: Ctx, actor: Actor, body: { display_name
       await ensureWallet(c, uid, ctx.storeId);
     }
     await c.query(
-      `INSERT INTO store_memberships(store_id, user_id, role, permissions) VALUES ($1,$2,'staff',$3)
-       ON CONFLICT (store_id, user_id) DO UPDATE SET permissions=EXCLUDED.permissions, status='active', updated_at=now()`,
-      [ctx.storeId, uid, perms],
+      `INSERT INTO store_memberships(store_id, user_id, role, permissions) VALUES ($1,$2,$4,$3)
+       ON CONFLICT (store_id, user_id) DO UPDATE SET role=EXCLUDED.role, permissions=EXCLUDED.permissions, status='active', updated_at=now()`,
+      [ctx.storeId, uid, perms, asOwner ? 'owner' : 'staff'],
     );
     await c.query(`UPDATE staff_invitations SET status='cancelled' WHERE store_id=$1 AND provider='phone' AND identity_value=$2 AND status='pending'`, [ctx.storeId, phone]);
-    await audit(c, { storeId: ctx.storeId, actorUserId: actor.userId, action: created ? 'staff.created' : 'staff.granted', targetType: 'user', targetId: uid, requestId: actor.requestId, metadata: { permissions: perms } });
-    return { status: created ? 'created' : 'granted', phone_masked: maskPhone(phone) };
+    await audit(c, { storeId: ctx.storeId, actorUserId: actor.userId, action: asOwner ? 'owner.created' : created ? 'staff.created' : 'staff.granted', targetType: 'user', targetId: uid, requestId: actor.requestId, metadata: { permissions: perms } });
+    return { status: created ? 'created' : 'granted', role: asOwner ? 'owner' : 'staff', phone_masked: maskPhone(phone) };
   });
 }
 
